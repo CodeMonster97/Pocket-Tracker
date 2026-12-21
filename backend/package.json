@@ -13,6 +13,7 @@
     "migrate": "node scripts/migrate.js",
     "keygen": "node scripts/keygen.js",
     "create-user": "node scripts/create-user.js",
+    "render-env": "node scripts/render-env.js",
     "test": "node --test --test-concurrency=1 test/api.test.js",
     "bench": "node bench/micro.js"
   },

@@ -69,7 +69,7 @@ never as a fake or stale location presented as live.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Compiles release with `minSdk 26`, `targetSdk 36`, `compileSdk 36` | Pass | `android/gradlew.ps1` → `BUILD SUCCESSFUL` (see `APK-SIZE-REPORT.md`) |
-| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 386,411 bytes |
+| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 386,427 bytes |
 | Merged manifest components and permissions | Inspected | `apkanalyzer manifest print` output summarised in `APK-SIZE-REPORT.md` §5 |
 | Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (17/17) |
 | Dashboard builds | Pass | `npm run build` → `dashboard/dist` |

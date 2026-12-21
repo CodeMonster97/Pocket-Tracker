@@ -102,8 +102,12 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 **Verified in this repository (measured):**
 
 - Release APK builds successfully (Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, R8 + resource shrink)
-  and measures **386,411 bytes (377.4 KiB)**; download estimate **272,578 bytes**; a single
-  `classes.dex`; no native libraries ([`APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md)).
+  and measures **386,427 bytes (377.4 KiB)**; download estimate **272,490 bytes**; a single
+  `classes.dex`; no native libraries ([`APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md)). The
+  packaged `dist/PocketFinder-1.0.0.apk` (SHA-256
+  `d72c2654b90db9512b5fffa06ed5bea86dd1c25722168f40ed7d6b97f29d5a5b`) is built with the real
+  Firebase config for project `pocket-tracker-519ab` (package `dev.pocketfinder`) and
+  `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`.
 - Backend: **17/17 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
   real HTTP; covers auth, enrollment, claim, ownership isolation, ECDSA device auth, replay
   rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace, idempotent
@@ -121,10 +125,9 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   time, battery drain, memory, or OEM battery behaviour. Compatibility and device-benchmark
   documents state expectations and provide reproducible procedures
   ([`COMPATIBILITY.md`](docs/COMPATIBILITY.md), [`BENCHMARKING.md`](docs/BENCHMARKING.md)).
-- Real Firebase Cloud Messaging was not contacted (no project/service account here). The app in
-  this repo was built with a **placeholder** `android/app/google-services.json` and the placeholder
-  `PF_BACKEND_URL=https://pocketfinder.example.com`, so it installs and opens but cannot register
-  or receive lookups until you set a real backend URL and Firebase config and rebuild
+- Real Firebase Cloud Messaging has not been exercised end-to-end on a device (no phone or
+  emulator was available). The packaged APK embeds the real Firebase config and backend URL, but
+  whether FCM delivers while the phone is asleep can only be confirmed on hardware
   ([`FIREBASE-SETUP.md`](docs/FIREBASE-SETUP.md)). It is signed with a release key generated for
   this project (`keystore/pocketfinder-release.jks` + `android/keystore.properties`, both gitignored).
 - Real HTTPS/TLS termination and production load were not tested.
@@ -132,7 +135,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Honest limitations
 
 - **The 5–10 KB APK target is impossible** with FCM + Google Play Services location. The measured
-  release APK here is **386,411 bytes** — far smaller than a typical Firebase app because only two
+  release APK here is **386,427 bytes** — far smaller than a typical Firebase app because only two
   libraries are used, no AndroidX UI/Material/Compose/OkHttp/coroutines/native code is included,
   and R8 + resource shrinking are on — but still dozens of times above 10 KB. Treat the measured
   386 KB as the result, not a promise for every configuration.

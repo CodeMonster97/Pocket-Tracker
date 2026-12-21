@@ -130,12 +130,15 @@ Operational flags and their risks:
   by ID and cannot affect owned devices. Apply a WAF/firewall or disable public enrollment if this
   matters to you.
 - **No multi-factor authentication** on owner accounts; rely on a long unique password.
-- **Placeholder Firebase config and backend URL.** The APK built in this repo uses a placeholder
-  `google-services.json` and `PF_BACKEND_URL=https://pocketfinder.example.com`, so it installs and
-  opens but cannot register or receive pushes until you replace both and rebuild
-  (`FIREBASE-SETUP.md`, `BUILD.md`). The release signing key was generated locally and lives in
-  `keystore/pocketfinder-release.jks` (gitignored) — back it up, because updates must be signed
-  with the same key. Never commit the keystore, `keystore.properties` or the backend keys.
+- **Real FCM delivery is unverified on hardware.** The APK now embeds a real
+  `google-services.json` (project `pocket-tracker-519ab`) and
+  `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`, and was built and signature-checked
+  successfully. It has not been installed on a physical device/emulator, so registration, token
+  retrieval, push wake-up and the Render deployment's database connectivity still need to be
+  confirmed on hardware (`FIREBASE-SETUP.md`, `BUILD.md`). The release signing key was generated
+  locally and lives in `keystore/pocketfinder-release.jks` (gitignored) — back it up, because
+  updates must be signed with the same key. Never commit the keystore, `keystore.properties` or
+  the backend keys.
 - **Google Maps API key** (`VITE_GOOGLE_MAPS_API_KEY`) is embedded in the dashboard JavaScript by
   design; restrict it in Google Cloud Console to your dashboard HTTP referrers and to the Maps
   JavaScript API only.

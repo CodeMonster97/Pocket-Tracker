@@ -8,7 +8,7 @@ procedure.
 
 | What | Result | Where |
 | --- | --- | --- |
-| Release APK size | 386,411 bytes (377.4 KiB); download estimate 272,578 bytes; 1 DEX, no native libs | `APK-SIZE-REPORT.md`, transcript `evidence/apk-measurement.txt` |
+| Release APK size | 386,427 bytes (377.4 KiB); download estimate 272,490 bytes; 1 DEX, no native libs | `APK-SIZE-REPORT.md`, transcript `evidence/apk-measurement.txt` |
 | Backend correctness | 17/17 tests pass against real PostgreSQL 19 (embedded) + Express over loopback | `BACKEND-TEST-REPORT.md`, transcript `evidence/backend-test-output.txt` |
 | Backend loopback latency | signed device req mean 3.40 ms / p95 6.65 ms; JWT list mean 1.43 ms / p95 3.34 ms; location upload mean 6.44 ms / p95 10.28 ms; full find+upload cycle mean 11.58 ms / p95 18.74 ms (100–300 samples, one laptop, fake FCM) | `BACKEND-TEST-REPORT.md` §4, transcript `evidence/backend-benchmark-output.txt` |
 | Dashboard production build | `vite build` succeeds: JS 235.29 kB (gzip 73.76 kB), CSS 5.72 kB (gzip 1.82 kB), HTML 0.49 kB | `npm run build` in `dashboard/` |

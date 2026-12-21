@@ -138,6 +138,45 @@ npm run create-user -- owner@example.com "a long unique passphrase"
 
 (`create-user` creates the account or updates its password if the email already exists.)
 
+### Deploying to Render (or any host without local files)
+
+Key files (`backend/keys/*`, `backend/.env`) are gitignored, so they do not exist on Render.
+The server reads the same secrets from environment variables instead:
+
+| Render variable | Value |
+| --- | --- |
+| `COMMAND_SIGNING_KEY` | Contents of `backend/keys/command-signing-key.pem` on one line with literal `\n` newlines (must be the key whose public half is baked into the APK) |
+| `FCM_SERVICE_ACCOUNT_JSON` | The Firebase service account JSON on one line |
+| `JWT_SECRET` | Same value as local `backend/.env` (or a new random 48+ char string) |
+| `DATABASE_URL` | Render PostgreSQL **Internal Database URL** |
+| `COMMAND_KEY_FILE`, `FCM_SERVICE_ACCOUNT_FILE` | Remove these; they point to files that are not deployed |
+
+`npm run render-env` in `backend/` prints the first two values, formatted for copy-paste
+(output contains private keys — do not paste it into chat or commits). Render injects `PORT`
+itself; leave it unset.
+
+Then create the schema once against the Render database from your machine, using the database's
+**External Database URL** (append `?sslmode=require` if it is not already present):
+
+```powershell
+cd backend
+$env:DATABASE_URL = "postgresql://...external.../dbname?sslmode=require"
+npm run migrate
+```
+
+Set the service's Root Directory to `backend` (Build: `npm install`, Start: `npm start`). After the
+first successful deploy, open `https://<service>.onrender.com/healthz` — it should report
+`ok: true` and `fcm: configured`. That URL is the backend URL to put into
+`android/gradle.properties` as `PF_BACKEND_URL` (the app requires HTTPS).
+
+**Using Supabase PostgreSQL from Render.** Supabase's direct host (`db.<ref>.supabase.co`) is
+IPv6-only and is unreachable from Render, and Supabase requires TLS. Use the Supabase **Session
+pooler** connection string instead (host `aws-0-<region>.pooler.supabase.com`, port `5432`, user
+`postgres.<project-ref>`) and make sure the URL ends with
+`?sslmode=require&uselibpqcompat=true` (the flag is needed because `pg` 8.x otherwise treats
+`sslmode=require` as certificate-verifying `verify-full`, which rejects Supabase's pooler CA).
+Use the same URL for `DATABASE_URL` on Render and for running `npm run migrate` locally.
+
 ### Tests and benchmark
 
 ```powershell
@@ -185,9 +224,9 @@ public, and the backend URL is just a URL. `PF_BACKEND_URL` must be `https://`.
 
 ### Firebase config file
 
-`android/app/google-services.json` is a **placeholder** in this repo. Replace it with your
-project's file (package `dev.pocketfinder`) before expecting pushes to work — see
-`FIREBASE-SETUP.md`.
+`android/app/google-services.json` is the real config for the `pocket-tracker-519ab` project in
+this working copy. For your own Firebase project, replace it with your file (package
+`dev.pocketfinder`) before expecting pushes to work — see `FIREBASE-SETUP.md`.
 
 ### Release signing
 

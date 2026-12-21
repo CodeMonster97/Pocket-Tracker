@@ -4,10 +4,10 @@ PocketFinder uses Firebase for exactly one thing: delivering **high-priority, da
 messages** to wake the phone. It does **not** use Firebase Auth, Realtime Database, Firestore,
 Analytics or Crashlytics. The dashboard optionally uses the Google Maps JavaScript API.
 
-The repository ships with a **placeholder** `android/app/google-services.json`
-(`pocketfinder-placeholder` / project number `000000000000`). The app compiles, installs and
-passes R8 with it, but FCM cannot obtain a token until you replace it with your own project's
-file and rebuild.
+`android/app/google-services.json` in this working copy is the real Firebase config for project
+`pocket-tracker-519ab` (Android app `dev.pocketfinder`). If you start from a fresh clone without it
+(or the placeholder version), replace it with your own project's file and rebuild; the app
+compiles with either, but FCM cannot obtain a token until the config matches your Firebase project.
 
 ## 1. Firebase project and Android app
 
@@ -21,7 +21,7 @@ file and rebuild.
      `keytool -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android -keypass android`
      or from Android Studio's Gradle **signingReport** task. Add your release keystore SHA-1 too.
 3. Download `google-services.json` and save it to `android/app/google-services.json`
-   (overwrite the placeholder).
+   (overwrite whatever is there).
 4. **Cloud Messaging API (V1)** must be enabled. New Firebase projects enable it automatically;
    if the console shows it disabled under *Project settings → Cloud Messaging*, enable it (this
    links the FCM v1 API in the Google Cloud project).
