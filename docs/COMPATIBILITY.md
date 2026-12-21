@@ -39,7 +39,7 @@ Additional platform cases:
 | Phone has no location provider enabled (GPS+Wi-Fi+network all off) | Lookup ends `failed` with `LOCATION_DISABLED` immediately. |
 | Indoors with no usable signal | Up to ~30 s acquisition, then best fresh fix if any (≤10 min old, else timeout): `LOCATION_TIMEOUT`. Cached fixes are marked `is_cached` and shown with their real age. |
 | Device clock wrong by > 60 s / > 120 s | Command rejected with `CLOCK_SKEW` / signed device requests rejected by the backend with `CLOCK_SKEW`. |
-| App data cleared / reinstalled | New `installation_id` and new Keystore key → registers as a new unclaimed device; the old device entry stays under the owner until removed manually in the database (no UI delete endpoint exists). Re-claim with the new code. |
+| App data cleared / reinstalled | New `installation_id` and new Keystore key → registers as a new device and, with the default single-owner auto-claim, links to the owner account automatically; the old device entry stays under the owner until removed manually in the database (no UI delete endpoint exists). With `AUTO_CLAIM_SINGLE_OWNER=false`, re-claim with the new code. |
 | First launch with no network | Registration is queued and retried by a single inexact alarm with exponential backoff (30 s × 2^attempt, cap 6 h, max 8 attempts). Opening the app retries immediately. |
 | FCM token rotates while app is dormant | `onNewToken` → `Registrar.onTokenRefreshed` → signed `PUT /api/devices/token`; on failure, retried through the same alarm path. |
 
@@ -69,9 +69,9 @@ never as a fake or stale location presented as live.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Compiles release with `minSdk 26`, `targetSdk 36`, `compileSdk 36` | Pass | `android/gradlew.ps1` → `BUILD SUCCESSFUL` (see `APK-SIZE-REPORT.md`) |
-| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 386,427 bytes |
+| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 386,507 bytes |
 | Merged manifest components and permissions | Inspected | `apkanalyzer manifest print` output summarised in `APK-SIZE-REPORT.md` §5 |
-| Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (17/17) |
+| Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (18/18) |
 | Dashboard builds | Pass | `npm run build` → `dashboard/dist` |
 | Physical device / emulator behaviour, battery, OEM skins | **Not measured** | Procedure below |
 
@@ -87,7 +87,8 @@ a copy of the table below; do not fill it from expectations.
 2. Install the APK built with that key and a real `google-services.json`.
 3. Open the app, grant permissions (**Allow all the time** when asked), confirm *Registration:
    registered*, *Push: token ready*, *Owner: linked to your account*.
-4. In the dashboard, claim the device if not auto-claimed.
+4. In the dashboard, check the phone appears automatically. Only if `AUTO_CLAIM_SINGLE_OWNER=false`
+   is set on the backend, claim the device with **Add device** and the code shown on the phone.
 
 **Cases to run (screen OFF and phone unplugged for the "idle" variants)**
 
@@ -103,8 +104,8 @@ a copy of the table below; do not fill it from expectations.
 | 8 | Airplane mode | Enable airplane mode; press Find | `expired` after TTL + grace | |
 | 9 | Force stop | Settings → Force stop PocketFinder; press Find | `expired` (no push until app reopened) | |
 | 10 | Repeat lookup | Run case 1 three times in a row (≥ 10 s apart) | All `completed`; history limited to `LOCATION_HISTORY_LIMIT` | |
-| 11 | Token recovery | Clear app data, reopen, re-claim; repeat case 1 | `completed` after re-claim | |
-| 12 | Add device while claimed | Not possible via dashboard unless another pending device exists; optional: re-register with rotated key from dev build | Old device becomes unclaimed and stops receiving lookups | |
+| 11 | Token recovery / reinstall | Clear app data, reopen; repeat case 1 | `completed` (auto-linked by default; re-claim if auto-claim disabled) |
+| 12 | Add device while claimed | Not possible via dashboard unless another pending device exists; optional: re-register with rotated key from dev build | With auto-claim on the new key is re-bound to the owner; with auto-claim off the old device becomes unclaimed | |
 
 **Idle battery/wakeup measurement** (needs a physical device; see `BENCHMARKING.md`):
 

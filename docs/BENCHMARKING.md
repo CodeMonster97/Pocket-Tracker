@@ -8,8 +8,8 @@ procedure.
 
 | What | Result | Where |
 | --- | --- | --- |
-| Release APK size | 386,427 bytes (377.4 KiB); download estimate 272,490 bytes; 1 DEX, no native libs | `APK-SIZE-REPORT.md`, transcript `evidence/apk-measurement.txt` |
-| Backend correctness | 17/17 tests pass against real PostgreSQL 19 (embedded) + Express over loopback | `BACKEND-TEST-REPORT.md`, transcript `evidence/backend-test-output.txt` |
+| Release APK size | 386,507 bytes (377.4 KiB); download estimate 272,695 bytes; 1 DEX, no native libs | `APK-SIZE-REPORT.md`, transcript `evidence/apk-measurement.txt` |
+| Backend correctness | 18/18 tests pass against real PostgreSQL 19 (embedded) + Express over loopback | `BACKEND-TEST-REPORT.md`, transcript `evidence/backend-test-output.txt` |
 | Backend loopback latency | signed device req mean 3.40 ms / p95 6.65 ms; JWT list mean 1.43 ms / p95 3.34 ms; location upload mean 6.44 ms / p95 10.28 ms; full find+upload cycle mean 11.58 ms / p95 18.74 ms (100–300 samples, one laptop, fake FCM) | `BACKEND-TEST-REPORT.md` §4, transcript `evidence/backend-benchmark-output.txt` |
 | Dashboard production build | `vite build` succeeds: JS 235.29 kB (gzip 73.76 kB), CSS 5.72 kB (gzip 1.82 kB), HTML 0.49 kB | `npm run build` in `dashboard/` |
 
@@ -31,7 +31,7 @@ below on your own phone.
 - A physical phone with Google Play services, developer options + USB debugging enabled.
 - `adb` (Android platform-tools; `scripts/bootstrap-toolchain.ps1` installs it, or use Android
   Studio's).
-- The APK built with your backend URL/key and real `google-services.json`, installed and claimed.
+- The APK built with your backend URL/key and real `google-services.json`, installed and linked.
 - Backend running with real FCM credentials; PostgreSQL reachable for timestamp queries.
 - Phone unplugged, screen locked, same network conditions for every run. Repeat each measurement
   **at least 3 times** and report median + range, not a single run.
@@ -133,7 +133,7 @@ adb shell dumpsys meminfo dev.pocketfinder
 - To measure exactly, capture HTTPS traffic with mitmproxy on a test device (the app does not pin
   certificates, so a user-installed CA on a debug build works) or read `dumpsys netstats` deltas
   for the app UID across one lookup.
-- The dashboard polls `/api/devices/:id/location` every 2 s while a lookup is pending — that is
+- The dashboard polls `/api/devices/:id/location` every 1 s while a lookup is pending - that is
   browser-to-backend traffic, not phone traffic.
 
 ## 4. Reporting template

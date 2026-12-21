@@ -40,7 +40,7 @@ docs/                    architecture, platform analysis, security, setup, build
 | [`docs/FIREBASE-SETUP.md`](docs/FIREBASE-SETUP.md) | Firebase project, `google-services.json`, service account, Cloud Messaging API, Maps key, end-to-end verification and troubleshooting |
 | [`docs/BUILD.md`](docs/BUILD.md) | Build and run the backend, Android app (toolchain, signing, config) and dashboard |
 | [`docs/APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md) | **Measured** release APK size, entry breakdown, DEX contents, manifest notes, honest interpretation |
-| [`docs/BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) | **Measured** test results (17/17) and loopback micro-benchmark, plus what was not tested |
+| [`docs/BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) | **Measured** test results (18/18) and loopback micro-benchmark, plus what was not tested |
 | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | API 26–36 and OEM compatibility matrix (**expected, device testing required**), plus a per-device test procedure |
 | [`docs/BENCHMARKING.md`](docs/BENCHMARKING.md) | What is measured vs not measured; on-device battery, wakeup, latency and memory procedure using `adb` + `scripts/benchmark-device.ps1` |
 
@@ -74,11 +74,15 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 
 ## How it works (short version)
 
-1. **First launch** — the app asks for location permission (precise, then "Allow all the time" for
-   screen-off lookups; notifications optional), generates a non-exportable EC P-256 key in Android
-   Keystore, registers with the backend (`POST /api/devices/register`, proof-of-possession signed
-   `PFENROLL1`), and shows an 8-character claim code (hash stored server-side, 15-min TTL).
-2. **Claim** — the owner signs in to the dashboard and enters the code (`POST /api/devices/claim`).
+1. **First launch** — opening the app immediately generates a non-exportable EC P-256 key in
+   Android Keystore and registers with the backend (`POST /api/devices/register`, proof-of-possession
+   signed `PFENROLL1`), before any permission prompt. On a default single-owner backend
+   (`AUTO_CLAIM_SINGLE_OWNER=true`, binding the first owner account unless `OWNER_EMAIL` is set) the
+   device is linked to the owner automatically with no code step.
+2. **Link fallback** — if auto-link is disabled, registration returns an 8-character claim code
+   (hash stored server-side, 15-min TTL) and the owner signs in to the dashboard and enters it
+   (`POST /api/devices/claim`). The app also asks for location permission (precise, then "Allow all
+   the time" for screen-off lookups; notifications optional); registration does not wait for it.
 3. **Find** — the dashboard calls `POST /api/devices/:id/find`. The backend rate-limits, signs a
    `FIND_DEVICE` command (`PFCMD1`, ECDSA P-256) and sends a high-priority, data-only FCM message
    with 60 s TTL and no `notification` block.
@@ -89,7 +93,8 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
    are reported as signed error codes without waiting. Otherwise `LocationSessionService`
    (`foregroundServiceType="location"`) starts, shows a silent low-importance notification,
    acquires via Fused Location Provider (with `LocationManager` fallback and a bounded partial wake
-   lock), prefers a fresh fix ≤ 10 m, returns the best fresh fix or flags a cached one with its
+   lock), keeps acquiring until a fresh fix ≤ 10 m arrives or the 30 s timeout ends (no coarse
+   early-exit tiers), returns the most accurate fresh fix (or flags a cached one with its
    real timestamp, and stops itself. If Android blocks the FGS start, one short in-process attempt
    is made and `FGS_BLOCKED` is reported if that fails too.
 6. **Report** — the result is uploaded as a signed `PFREQ1` request. The backend stores it, marks
@@ -102,21 +107,21 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 **Verified in this repository (measured):**
 
 - Release APK builds successfully (Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, R8 + resource shrink)
-  and measures **386,427 bytes (377.4 KiB)**; download estimate **272,490 bytes**; a single
+  and measures **386,507 bytes (377.4 KiB)**; download estimate **272,695 bytes**; a single
   `classes.dex`; no native libraries ([`APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md)). The
-  packaged `dist/PocketFinder-1.0.0.apk` (SHA-256
-  `d72c2654b90db9512b5fffa06ed5bea86dd1c25722168f40ed7d6b97f29d5a5b`) is built with the real
+  packaged `dist/PocketFinder-1.0.4.apk` (versionCode 5, SHA-256
+  `966fc3bb55b8d17c886d150a388b16473aaba8d46d3cc141297765b159cc6946`) is built with the real
   Firebase config for project `pocket-tracker-519ab` (package `dev.pocketfinder`) and
   `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`.
-- Backend: **17/17 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
-  real HTTP; covers auth, enrollment, claim, ownership isolation, ECDSA device auth, replay
-  rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace, idempotent
-  uploads, strict validation, retention, invalid-token handling and key rotation
+- Backend: **18/18 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
+  real HTTP; covers auth, enrollment, auto-claim, manual claim, ownership isolation, ECDSA device
+  auth, replay rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace,
+  idempotent uploads, strict validation, retention, invalid-token handling and key rotation
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md)).
 - Backend loopback micro-benchmark (single laptop, fake FCM): signed device request mean 3.40 ms,
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
-- Dashboard production build succeeds (JS 235.29 kB / gzip 73.76 kB).
+- Dashboard production build succeeds (JS 236.68 kB / gzip 74.35 kB).
 
 **NOT verified here — requires your hardware/accounts:**
 
@@ -135,7 +140,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Honest limitations
 
 - **The 5–10 KB APK target is impossible** with FCM + Google Play Services location. The measured
-  release APK here is **386,427 bytes** — far smaller than a typical Firebase app because only two
+  release APK here is **386,507 bytes** — far smaller than a typical Firebase app because only two
   libraries are used, no AndroidX UI/Material/Compose/OkHttp/coroutines/native code is included,
   and R8 + resource shrinking are on — but still dozens of times above 10 KB. Treat the measured
   386 KB as the result, not a promise for every configuration.
@@ -158,7 +163,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Tests and measurements
 
 ```powershell
-pwsh -File scripts/run-backend-tests.ps1          # 17/17, real embedded PostgreSQL (or: cd backend; npm test)
+pwsh -File scripts/run-backend-tests.ps1          # 18/18, real embedded PostgreSQL (or: cd backend; npm test)
 cd backend; npm run bench                         # loopback micro-benchmark
 pwsh -File scripts/measure-apk.ps1                # APK size breakdown (needs a built APK)
 pwsh -File scripts/benchmark-device.ps1           # on-device battery / service-lifetime procedure (needs a phone)

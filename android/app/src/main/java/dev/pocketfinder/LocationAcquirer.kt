@@ -176,6 +176,8 @@ class LocationAcquirer(
             ) {
                 bestFresh = location
             }
+            // Accuracy-first: keep acquiring until a fresh fix the user would call
+            // precise (<= target accuracy) arrives, or the bounded timeout ends.
             if (location.accuracy <= PfConfig.targetAccuracyM && age <= 5_000L) {
                 finish(Outcome.Success(toFix(location)))
             }

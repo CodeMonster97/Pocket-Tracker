@@ -77,7 +77,10 @@ export function loadConfig(env = process.env) {
     commandKeyPem,
     fcmServiceAccount: readServiceAccount(env),
     registrationSecret: env.REGISTRATION_SECRET || '',
-    autoClaimSingleOwner: bool(env.AUTO_CLAIM_SINGLE_OWNER, false),
+    // Personal single-owner mode defaults on: a registering device is bound to the
+    // owner account automatically (OWNER_EMAIL if set, else the first account).
+    // Set AUTO_CLAIM_SINGLE_OWNER=false to require the manual 8-char claim code.
+    autoClaimSingleOwner: bool(env.AUTO_CLAIM_SINGLE_OWNER, true),
     ownerEmail: (env.OWNER_EMAIL || '').trim().toLowerCase(),
     requestTtlSeconds: num(env.REQUEST_TTL_SECONDS, 60, { min: 15, max: 300 }),
     requestGraceSeconds: num(env.REQUEST_GRACE_SECONDS, 120, { min: 0, max: 600 }),

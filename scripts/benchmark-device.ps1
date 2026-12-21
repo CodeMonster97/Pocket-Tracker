@@ -16,7 +16,7 @@
        while you press "Find my phone" in the dashboard, and reports how long
        LocationSessionService stayed alive. Also captures meminfo at start.
 
-  The phone must already have PocketFinder installed, set up and claimed, with
+  The phone must already have PocketFinder installed, set up and linked, with
   the dashboard open in a browser and the backend reachable.
 
   Raw dumps are written next to the report in -OutDir (default docs/evidence).

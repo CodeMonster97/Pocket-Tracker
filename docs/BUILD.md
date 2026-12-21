@@ -64,13 +64,14 @@ Edit `.env` (full commented template in `backend/.env.example`):
 | `JWT_SECRET` | yes | ≥ 24 chars; `keygen` prints a random one; `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `COMMAND_KEY_FILE` | one of | Path to PKCS#8 PEM command-signing key (default `./keys/command-signing-key.pem`) |
 | `COMMAND_SIGNING_KEY` | one of | Inline PEM with literal `\n` newlines (alternative to the file) |
+| `COMMAND_SIGNING_KEY_B64` | one of | Base64 of the whole PEM file — most paste-safe for Render (printed by `npm run render-env`) |
 | `FCM_SERVICE_ACCOUNT_FILE` | for real pushes | Path to Firebase service account JSON (default `./keys/firebase-service-account.json`). Without it the server runs, `/healthz` says `fcm: not_configured`, finds return `PUSH_FAILED`. |
 | `FCM_SERVICE_ACCOUNT_JSON` | alternative | Inline service account JSON |
 | `PORT` | no | Default `8080` |
 | `TRUST_PROXY` | behind proxy | `true` when Caddy/Nginx terminates TLS in front of Express (also makes rate limiting use `X-Forwarded-For`) |
 | `JWT_TTL_SECONDS` | no | Default `43200` (12 h), range 300–604800 |
 | `REGISTRATION_SECRET` | recommended | If set, `POST /api/auth/register` requires it. If empty, only the **first** account can register. |
-| `AUTO_CLAIM_SINGLE_OWNER` / `OWNER_EMAIL` | no | Personal mode: newly registered devices are bound to `OWNER_EMAIL` automatically. Read the risk note in `SECURITY.md` §4. |
+| `AUTO_CLAIM_SINGLE_OWNER` / `OWNER_EMAIL` | no | Personal mode, **default `true`**: newly registered devices are bound to the owner account automatically (the first account created, or `OWNER_EMAIL` if set). Set `false` for the manual 8-character claim code. Read the risk note in `SECURITY.md` §4. |
 | `REQUEST_TTL_SECONDS` | no | Command/request validity, default `60` (15–300) |
 | `REQUEST_GRACE_SECONDS` | no | Extra upload window after expiry, default `120` |
 | `LOCATION_HISTORY_LIMIT` | no | Rows kept per device, default `10` |
@@ -145,11 +146,12 @@ The server reads the same secrets from environment variables instead:
 
 | Render variable | Value |
 | --- | --- |
-| `COMMAND_SIGNING_KEY` | Contents of `backend/keys/command-signing-key.pem` on one line with literal `\n` newlines (must be the key whose public half is baked into the APK) |
+| `COMMAND_SIGNING_KEY_B64` | Base64 of `backend/keys/command-signing-key.pem` (printed by `npm run render-env`; must be the key whose public half is baked into the APK). `COMMAND_SIGNING_KEY` with literal `\n` escapes also works, but breaks easily when pasted by hand. |
 | `FCM_SERVICE_ACCOUNT_JSON` | The Firebase service account JSON on one line |
 | `JWT_SECRET` | Same value as local `backend/.env` (or a new random 48+ char string) |
-| `DATABASE_URL` | Render PostgreSQL **Internal Database URL** |
-| `COMMAND_KEY_FILE`, `FCM_SERVICE_ACCOUNT_FILE` | Remove these; they point to files that are not deployed |
+| `DATABASE_URL` | PostgreSQL URL reachable from Render (e.g. Supabase **Session pooler** URL with `?sslmode=require&uselibpqcompat=true`) |
+| `TRUST_PROXY` | `true` — Render terminates TLS and sets `X-Forwarded-For`; without it express-rate-limit logs `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` and keys on the proxy IP |
+| `COMMAND_SIGNING_KEY`, `COMMAND_KEY_FILE`, `FCM_SERVICE_ACCOUNT_FILE` | Remove these; they are either stale file paths or the fragile one-line PEM form |
 
 `npm run render-env` in `backend/` prints the first two values, formatted for copy-paste
 (output contains private keys — do not paste it into chat or commits). Render injects `PORT`
@@ -180,7 +182,7 @@ Use the same URL for `DATABASE_URL` on Render and for running `npm run migrate` 
 ### Tests and benchmark
 
 ```powershell
-npm test                                    # 17 tests against a throwaway embedded PostgreSQL
+npm test                                    # 18 tests against a throwaway embedded PostgreSQL
 npm run bench                               # loopback micro-benchmark (prints to stdout)
 # From repo root, if piping `npm test` hangs in PowerShell:
 pwsh -File scripts/run-backend-tests.ps1 -Reporter tap
@@ -286,13 +288,16 @@ Build notes:
 
 ### Phone setup after install
 
-1. Open **PocketFinder**. Approve location (**While using the app** first, then **Allow all the
-   time** when offered — required for lookups while the screen is off). Notifications are optional
-   (Android 13+); the app still runs its foreground service without them.
-2. The app registers automatically and shows an 8-character **claim code** (15-minute validity,
-   reissued each time it registers while unclaimed).
-3. In the dashboard: **Add device** → enter the code. The phone screen updates to
-   *Owner: linked to your account* on the next refresh/launch.
+1. Open **PocketFinder**. The app immediately registers itself (before any permission prompt).
+   On a single-owner backend (the default) it is linked to the owner account in the same step —
+   nothing to enter in the dashboard, just sign in and the phone appears under Devices.
+2. Approve location (**While using the app** first, then **Allow all the time** when offered —
+   required for lookups while the screen is off). Notifications are optional (Android 13+); the
+   app still runs its foreground service without them.
+3. If the backend has `AUTO_CLAIM_SINGLE_OWNER=false`, the app instead shows an 8-character
+   **claim code** (15-minute validity, reissued each time it registers while unclaimed). In the
+   dashboard: **Add device** → enter the code; the phone updates to *Owner: linked to your
+   account* on the next refresh/launch.
 4. Done. The app is now dormant — no service, no timers, no location listeners until **Find my
    phone** is pressed.
 
@@ -331,7 +336,7 @@ Notes:
 - Sessions (JWT) are stored in browser `localStorage`; sign out removes it. 401 responses sign the
   user out automatically.
 - Polling: after pressing **Find my phone**, the dashboard polls `/api/devices/:id/location` every
-  2 s **only while that lookup is `pending`**, and stops when it completes, fails, expires, or
+  1 s **only while that lookup is `pending`**, and stops when it completes, fails, expires, or
   ~130 s after `expires_at`. It never polls when idle.
 - The map shows latitude/longitude as reported with a marker and accuracy circle; freshness is
   computed from `captured_at`, and cached fixes are labelled as cached with their real age.
@@ -343,8 +348,10 @@ Notes:
 1. Backend reachable over HTTPS with real command key + Firebase service account.
 2. APK built with the matching `PF_COMMAND_PUBKEY_B64`, `PF_BACKEND_URL` and real
    `google-services.json`; installed on a phone with Google Play services.
-3. Open the app once, approve location, note the claim code.
-4. Dashboard: create owner account / sign in → Add device → enter code.
+3. Open the app once; it registers itself, links to the single owner account automatically and
+   asks for location permission (approve precise + "all the time"). With
+   `AUTO_CLAIM_SINGLE_OWNER=false`, enter the code shown on the phone under **Add device** instead.
+4. Sign in to the dashboard; the phone appears under Devices.
 5. Turn the phone screen off, put it down, press **Find my phone**. Expect a location within
    ~5–30 s (or an explained error code such as `LOCATION_TIMEOUT`, `BACKGROUND_PERMISSION_DENIED`,
    `FGS_BLOCKED`, `REQUEST_EXPIRED`).

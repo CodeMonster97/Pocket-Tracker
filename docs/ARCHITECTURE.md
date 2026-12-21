@@ -100,9 +100,13 @@ Process may be dead for days.
 3. If `ACCESS_FINE_LOCATION` is missing → signed failure report, stop.
 4. Start `LocationSessionService` (`foregroundServiceType="location"`), which calls
    `startForeground()` immediately with a silent, low-importance notification.
-5. Acquire: Fused Location Provider if present, else `LocationManager`. Best-fix strategy:
-   fresh fix beats cached; first fix ≤ 10 m ends the session; hard cap 30 s (configurable,
-   max 45 s); partial wake lock 60 s; battery level read from the sticky battery broadcast.
+5. Acquire: Fused Location Provider if present, else `LocationManager`. Accuracy-first strategy:
+   fresh fix beats cached; the first fresh fix ≤ 10 m (`PF_TARGET_ACCURACY_M`) ends the session
+   immediately; otherwise it keeps listening until the 30 s timeout (configurable, max 45 s) to
+   return the most accurate fresh fix, falling back to the best cached fix ≤ 10 min only if no
+   fresh fix arrived. Coarse early-exit tiers were removed in v1.0.3. Partial wake lock 60 s;
+   battery level read from the sticky battery broadcast. Fixes older than 30 s are labelled
+   cached, never fresh.
 
 **State C — Completed.** Remove location updates, release wake lock, upload signed result
 (or a signed error), `stopForeground(STOP_FOREGROUND_REMOVE)`, `stopSelf()`. Nothing is left
@@ -119,7 +123,7 @@ routes. Errors are `{ error: { code, message } }` with stable machine codes.
 | POST | `/api/auth/register` | bootstrap secret (optional) | create the owner account |
 | POST | `/api/auth/login` | password | issue JWT (12 h) |
 | GET | `/api/auth/me` | JWT | account + devices |
-| POST | `/api/devices/register` | enrollment PoP | idempotent enroll, returns device id + claim code |
+| POST | `/api/devices/register` | enrollment PoP | idempotent enroll; auto-links to the owner (returns a claim code only when auto-claim is off) |
 | PUT | `/api/devices/token` | device signature | update FCM token |
 | GET | `/api/devices/me` | device signature | device's own view (`device_id`, `claimed`, `registration_status`) |
 | POST | `/api/devices/claim` | JWT | bind device to owner with the 8-char code |
@@ -136,7 +140,7 @@ pending request already exists (`REQUEST_IN_PROGRESS`) → insert `location_requ
 `ttl: 60 s`, data-only, `collapse_key` = request id → return
 `{request_id, expires_at, delivery}`. While a request is `pending`, another find for the
 same device is refused with 429 `REQUEST_IN_PROGRESS` (per-device limiter default
-6/min). The dashboard polls `/location` every 2 s **only while the lookup it started is
+6/min). The dashboard polls `/location` every 1 s **only while the lookup it started is
 `pending`**, and stops as soon as the request is `completed`, `failed` or `expired`
 (bounded at `expires_at` + the 120 s grace + margin). That polling lives in the browser,
 never on the phone.
@@ -206,11 +210,11 @@ Android (`gradle.properties` → `BuildConfig`): `PF_BACKEND_URL`, `PF_COMMAND_P
 Overrides belong in `~/.gradle/gradle.properties`, never in the repo.
 
 Backend (`.env`, see `backend/.env.example`): `PORT`, `TRUST_PROXY`, `DATABASE_URL`,
-`JWT_SECRET`, `JWT_TTL_SECONDS` (43200), `COMMAND_KEY_FILE` or `COMMAND_SIGNING_KEY`
-(PKCS#8 PEM; default file `./keys/command-signing-key.pem`),
+`JWT_SECRET`, `JWT_TTL_SECONDS` (43200), `COMMAND_KEY_FILE`, `COMMAND_SIGNING_KEY` or
+`COMMAND_SIGNING_KEY_B64` (PKCS#8 PEM; default file `./keys/command-signing-key.pem`),
 `FCM_SERVICE_ACCOUNT_FILE` (default `./keys/firebase-service-account.json`) or
-`FCM_SERVICE_ACCOUNT_JSON`, `REGISTRATION_SECRET`, `AUTO_CLAIM_SINGLE_OWNER`,
-`OWNER_EMAIL`, `REQUEST_TTL_SECONDS` (60), `REQUEST_GRACE_SECONDS` (120),
+`FCM_SERVICE_ACCOUNT_JSON`, `REGISTRATION_SECRET`, `AUTO_CLAIM_SINGLE_OWNER` (default `true`;
+`OWNER_EMAIL` optional, otherwise the first account created is used), `OWNER_EMAIL`, `REQUEST_TTL_SECONDS` (60), `REQUEST_GRACE_SECONDS` (120),
 `LOCATION_HISTORY_LIMIT` (10), `FIND_RATE_LIMIT_PER_MINUTE` (6), `DASHBOARD_DIST`,
 `CORS_ORIGIN`, `RATE_LIMITS_ENABLED`.
 

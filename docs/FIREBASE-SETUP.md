@@ -63,8 +63,10 @@ ignores it. Use the real path:
 1. Backend configured with service account, command key and `PF_COMMAND_PUBKEY_B64` in the APK
    (`BUILD.md`).
 2. Phone online with Google Play services, app opened once → the setup screen shows
-   *Registration: registered* and *Push: token ready* (and, until it is linked, a claim code).
-3. Claim the device in the dashboard, press **Find my phone** while the phone screen is off.
+   *Registration: registered* and *Push: token ready*. On a single-owner backend the phone is
+   already listed under Devices; otherwise note the claim code shown on the screen.
+3. Open the dashboard (and link the phone with its code only if the backend has
+   `AUTO_CLAIM_SINGLE_OWNER=false`), then press **Find my phone** while the phone screen is off.
 4. Expected: the phone shows a low-importance notification while it acquires a fix (up to ~30 s),
    uploads, and the dashboard shows the location with accuracy and age. The request in the
    database goes `pending → completed` (or `failed` with an error code such as `LOCATION_TIMEOUT`).

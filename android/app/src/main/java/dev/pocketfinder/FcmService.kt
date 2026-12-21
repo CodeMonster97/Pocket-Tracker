@@ -23,9 +23,11 @@ class FcmService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         if (data.isEmpty() || data["command"] == null) return
+        android.util.Log.i("PocketFinder", "Push command received")
 
         when (val decision = CommandVerifier.verify(this, data)) {
             is CommandVerifier.Decision.Invalid -> {
+                android.util.Log.w("PocketFinder", "Push command rejected: ${decision.code}")
                 // Only backend-signed rejections are worth reporting; forged pushes are dropped.
                 if (decision.reportable && decision.requestId != null) {
                     Reporter.reportError(this, decision.requestId, decision.code, decision.message)

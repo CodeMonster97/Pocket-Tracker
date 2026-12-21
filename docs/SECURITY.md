@@ -25,11 +25,11 @@ headers or tokens.
 | Attacker | Goal | Mitigation |
 | --- | --- | --- |
 | Network attacker (passive/active) | read location, inject commands | HTTPS only: the app rejects non-`https://` backend URLs (`CONFIG` error), `android:usesCleartextTraffic="false"`, commands are ECDSA-signed, device requests are ECDSA-signed over method+path+body hash, all secrets travel in headers/body over TLS. No certificate pinning is implemented (see §7). |
-| Random internet user | query devices, trigger lookups, claim devices | All owner endpoints require a JWT (`/api/auth/*` issues it). Wrong password → 401. Cross-owner access → 404 `DEVICE_NOT_FOUND`. Claiming requires a JWT **and** a valid unexpired claim code. Registration is closed after the first owner unless `REGISTRATION_SECRET` is set. IP rate limits on login/register/claim/enrollment. |
+| Random internet user | query devices, trigger lookups, claim devices | All owner endpoints require a JWT (`/api/auth/*` issues it). Wrong password → 401. Cross-owner access → 404 `DEVICE_NOT_FOUND`. Claiming with a code requires a JWT **and** a valid unexpired claim code. With the default single-owner auto-claim, enrollment itself binds a new device to the owner account (see §4) — IP rate limits on enrollment (60/15 min) limit abuse. Registration is closed after the first owner unless `REGISTRATION_SECRET` is set. |
 | Malicious FCM sender / compromised push channel | make phones report location | Commands must carry a valid signature from the backend command key (`CommandVerifier`), match `device_id`, be `FIND_DEVICE`, v1, within `[issued_at − 60 s, expires_at]`, with lifetime ≤ 300 s, and have an unseen `request_id`/`nonce` (replay cache in `Prefs`). Anything else is rejected with **no** location acquisition. FCM payloads contain no secrets. |
 | Replay of a captured device request | submit a location twice / forge | `PFREQ1` covers method, path, device id, millisecond timestamp, nonce and SHA-256 of the raw body; timestamp window ±120 s; each `(device_id, nonce)` is inserted once in `device_nonces` (replay → 401). The signed path is the full request path without query string (`req.originalUrl.split('?')[0]`). |
 | Replay of a captured push | re-trigger acquisition | `request_id`/`nonce` replay cache on the phone (`Prefs.markSeen`) + command expiry + server marks the request completed so `/location-response` is idempotent rather than creating new rows. |
-| Thief / finder of the phone | obtain its location or claim it | The device key is non-exportable; no endpoint lets a device request locations of others. Claim codes are single-use, expire after 15 min and are reissued on each (re-)registration; after key rotation ownership is cleared. The phone's own screen is the only place the code is shown. |
+| Thief / finder of the phone | obtain its location or claim it | The device key is non-exportable; no endpoint lets a device request locations of others. Claim codes are single-use and expire after 15 min; after key rotation ownership is cleared when auto-claim is off. With auto-claim on (default), any newly enrolling device joins the single owner account automatically — see §4 for that trade-off. |
 | Malicious app on the same phone | read pending locations / keys | Private key is in Android Keystore; pending uploads and state are in app-private SharedPreferences (no `allowBackup`: `android:allowBackup="false"`). |
 | Compromised backend/DB | forge commands, read data | Out of scope to fully prevent. DB compromise reveals stored locations and tokens; signing key is a separate file/env var so DB-only compromise does not yield the command key. |
 | Abuse / DoS | spam lookups, fill storage | Per-device lookup rate limit (default 6/min) implemented by `createRateLimiter`, rejection while a lookup is pending (`REQUEST_IN_PROGRESS`), FCM `ttl` = 60 s, per-IP limiter on login (20/15 min), register (10/15 min), device enrollment (60/15 min), claim (30/15 min), location history trimmed to `LOCATION_HISTORY_LIMIT` (10) per device and requests older than 30 days pruned on write. |
@@ -55,18 +55,24 @@ Design choices:
 - **The backend signs commands** rather than the phone trusting "a push arrived". FCM credentials
   leaking to a third party would not let them command devices.
 - **Key rotation.** Re-registering the same `installation_id` with a different public key replaces
-  the key, clears `user_id`, claim-code hash, and revocation, and requires a fresh claim code. The
-  old key immediately fails signature verification (covered by test 17).
-- **Enrollment is proof-of-possession, not identity.** Anyone can enroll a *new* device; that only
-  creates an unclaimed device row that the owner never sees unless its claim code is entered.
+  the key and clears the old key's access immediately (covered by test 17). With auto-claim on
+  (default) the device is re-bound to the owner account; with `AUTO_CLAIM_SINGLE_OWNER=false`
+  ownership is cleared and a fresh claim code is required.
+- **Enrollment is proof-of-possession, not identity.** Anyone can enroll a *new* device. With
+  `AUTO_CLAIM_SINGLE_OWNER=false` that only creates an unclaimed row the owner never sees unless
+  its claim code is entered. With the default auto-claim on, it is attached to the owner account
+  immediately — see the risk note in §4.
 
 ## 4. Ownership and claim flow
 
-1. On first launch the app asks for location/notification permissions, generates the Keystore key
-   and calls `POST /api/devices/register`. The device starts as `pending_claim` with an 8-char code
-   valid 15 minutes (hash stored, not plaintext).
-2. The owner signs in to the dashboard and posts the code to `POST /api/devices/claim`. The code
-   is matched by hash with `claim_code_expires_at > now` and `user_id IS NULL`, then cleared.
+1. As soon as the app opens (no permission prompt first) it generates the Keystore key and calls
+   `POST /api/devices/register`. By default (`AUTO_CLAIM_SINGLE_OWNER=true`) and when an owner
+   account exists, the device is created as `active` bound to that owner in the same request — no
+   claim code step. The owner account is `OWNER_EMAIL` if set, otherwise the first account created.
+2. With `AUTO_CLAIM_SINGLE_OWNER=false` (or before any owner account exists) the device starts as
+   `pending_claim` with an 8-char code valid 15 minutes (hash stored, not plaintext). The owner
+   signs in to the dashboard and posts the code to `POST /api/devices/claim`; it is matched by hash
+   with `claim_code_expires_at > now` and `user_id IS NULL`, then cleared.
 3. Only the owner (`devices.user_id = req.user.id`) can list, find, or read that device.
 
 Operational flags and their risks:
@@ -74,11 +80,13 @@ Operational flags and their risks:
 - `REGISTRATION_SECRET` — when set, `POST /api/auth/register` requires it. When unset, only the
   first account can be created and later attempts get 403. **Use a long random secret** if the
   backend is reachable from the internet after the first account exists, or keep registration closed.
-- `AUTO_CLAIM_SINGLE_OWNER=true` + `OWNER_EMAIL` — any device that registers while this is on is
-  immediately bound to that owner without a claim code. That is zero-touch for a personal setup,
-  but it also means **anyone who can reach `POST /api/devices/register` can attach a device (and
-  report fabricated locations) to the owner's account**. Enable it only on a private network or
-  together with other access controls. It is off by default.
+- `AUTO_CLAIM_SINGLE_OWNER` (default `true`) + optional `OWNER_EMAIL` — any device that registers
+  while this is on is immediately bound to the owner account without a claim code. That is
+  zero-touch for a personal setup, but it also means **anyone who can reach
+  `POST /api/devices/register` can attach a device (and report fabricated locations) to the owner's
+  account**. It cannot read the owner's other devices' locations, but it can pollute the device
+  list and inject fake results. Set `AUTO_CLAIM_SINGLE_OWNER=false` to require claim codes; turn it
+  off if the backend is shared or you do not control who can reach it.
 
 ## 5. Device-side security notes
 

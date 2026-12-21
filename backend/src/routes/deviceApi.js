@@ -83,10 +83,13 @@ export function deviceApiRouter({ config, db, now, deviceAuth }) {
       return fail(res, 400, 'BAD_REQUEST', 'Enrollment proof is invalid');
     }
 
-    const owner =
-      config.autoClaimSingleOwner && config.ownerEmail
+    // Auto-claim: if OWNER_EMAIL is configured bind that account; otherwise bind
+    // the first account created (the owner of a single-owner deployment).
+    const owner = !config.autoClaimSingleOwner
+      ? null
+      : config.ownerEmail
         ? await db.one('SELECT id FROM users WHERE lower(email) = lower($1)', [config.ownerEmail])
-        : null;
+        : await db.one('SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1');
 
     const outcome = await db.tx(async (c) => {
       const existing = (

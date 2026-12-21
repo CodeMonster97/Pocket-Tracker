@@ -100,6 +100,9 @@ object Reporter {
 
     private fun upload(app: Context, prefs: Prefs, body: JSONObject, cb: (() -> Unit)?) {
         Backend.post(app, "/api/devices/location-response", body, signed = true) { r ->
+            if (!r.ok) {
+                android.util.Log.w("PocketFinder", "Result upload failed: HTTP ${r.code} ${r.errorCode()}")
+            }
             when {
                 r.ok -> {
                     prefs.removePending(body.optString("request_id"))

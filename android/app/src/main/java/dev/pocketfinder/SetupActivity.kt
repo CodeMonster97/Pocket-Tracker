@@ -178,8 +178,10 @@ class SetupActivity : Activity() {
                 "Location services are off. Android cannot return a position until they are turned on."
             !registered ->
                 "Registering this device automatically…"
-            !claimed ->
+            !claimed && !code.isNullOrEmpty() ->
                 "Open the PocketFinder dashboard, sign in, choose “Add device” and enter the code above. That links this phone to your account."
+            !claimed ->
+                "Finishing automatic setup… This backend has not linked the phone to an account yet. Sign in to the dashboard, then refresh this screen."
             !background ->
                 "For lookups while the screen is off, allow location “all the time” in Android settings (Permissions → Location). Without it, lookups only work while PocketFinder is open."
             else ->
@@ -189,9 +191,9 @@ class SetupActivity : Activity() {
         primary.text = when {
             !hasLocation -> "Allow location access"
             !locationOn -> "Turn on location"
-            !registered -> "Register device"
-            !background -> if (Build.VERSION.SDK_INT >= 30) "Allow background location" else "Allow background location"
-            !claimed -> "Check claim status"
+            !registered -> "Retry registration"
+            !background -> "Allow background location"
+            !claimed -> "Check link status"
             else -> "Refresh status"
         }
         primary.isEnabled = !busy
@@ -210,11 +212,14 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Plug-and-play: once location is granted, registration happens without user input. */
+    /**
+     * Plug-and-play: register as soon as the app opens - location permission is not
+     * needed to enroll. On a single-owner backend the device is linked to the owner
+     * automatically in the registration response; permission is only needed to answer
+     * a lookup. If the app is not linked yet, ask the backend once for its status.
+     */
     private fun autoSetup() {
         if (busy) return
-        if (!Perms.fine(this) && !Perms.coarse(this)) return
-        if (!Perms.locationEnabled(this)) return
         when {
             prefs.deviceId == null -> startRegistration()
             !prefs.claimed -> refreshStatus(silent = true)

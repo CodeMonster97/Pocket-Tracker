@@ -57,6 +57,7 @@ describe('PocketFinder backend', () => {
       JWT_SECRET: 'test-jwt-secret-0123456789-abcdefghijklmnop',
       COMMAND_SIGNING_KEY: pem,
       RATE_LIMITS_ENABLED: 'false',
+      AUTO_CLAIM_SINGLE_OWNER: 'false',
       LOCATION_HISTORY_LIMIT: '3',
       REQUEST_TTL_SECONDS: '60',
       REQUEST_GRACE_SECONDS: '120',
@@ -590,6 +591,30 @@ describe('PocketFinder backend', () => {
       assert.equal(me.json.claimed, true);
     } finally {
       await new Promise((resolve) => server2.close(resolve));
+    }
+  });
+
+  it('auto-binds new devices to the first account by default when OWNER_EMAIL is unset', async () => {
+    const autoConfig = { ...config, autoClaimSingleOwner: true, ownerEmail: '' };
+    const app3 = createApp({ config: autoConfig, db, fcm, now });
+    const server3 = await listen(app3);
+    const base3 = `http://127.0.0.1:${server3.address().port}`;
+    try {
+      const fresh = new DeviceSim(base3, now);
+      const reg = await fresh.register({ fcmToken: 'fcm-auto-default-1' });
+      assert.equal(reg.status, 200);
+      assert.equal(reg.json.claimed, true);
+      assert.equal(reg.json.registration_status, 'active');
+      assert.equal(reg.json.claim_code, null);
+
+      const ownerDevices = await httpJson(base, 'GET', '/api/devices', { token: ownerToken });
+      assert.ok(ownerDevices.json.devices.some((d) => d.id === reg.json.device_id));
+
+      const me = await fresh.signed('GET', '/api/devices/me');
+      assert.equal(me.status, 200);
+      assert.equal(me.json.claimed, true);
+    } finally {
+      await new Promise((resolve) => server3.close(resolve));
     }
   });
 });

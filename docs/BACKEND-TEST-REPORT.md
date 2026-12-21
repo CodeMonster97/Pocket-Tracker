@@ -30,20 +30,20 @@ pwsh -File scripts/run-backend-tests.ps1 -Reporter tap
 `embedded-postgres` downloads the PostgreSQL binaries on first install. If your network blocks
 that, point `backend/test/helpers.js` at any PostgreSQL 13+ instance instead.
 
-## 3. Result: 17 / 17 tests pass
+## 3. Result: 18 / 18 tests pass
 
 Run of `node --test --test-concurrency=1 --test-reporter=tap test/api.test.js`:
 
 ```
 1..1
-# tests 17
+# tests 18
 # suites 1
-# pass 17
+# pass 18
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8830.2075
+# duration_ms 9789.9594
 ```
 
 The suite starts the real Express app over loopback HTTP against the real migrated PostgreSQL
@@ -70,6 +70,7 @@ keypair and signs every enrollment proof, request and response using the same ca
 | 15 | retains only the configured number of fixes per device | with `LOCATION_HISTORY_LIMIT=3`, 4 completed lookups leave 3 rows; `/location` returns the newest |
 | 16 | handles invalid FCM tokens, marks the device unreachable, and recovers on token update | `messaging/registration-token-not-registered` → 409 `DEVICE_UNREACHABLE`, token cleared, failure count incremented, request failed with `DEVICE_UNREACHABLE`; next find → 409; signed token refresh restores lookups |
 | 17 | supports single-owner auto-claim and clears ownership when the device key rotates | with `AUTO_CLAIM_SINGLE_OWNER=true` + `OWNER_EMAIL`, new device is bound immediately with no claim code; a different key for the same `installation_id` loses ownership, gets a new claim code, old key is rejected; re-claim restores access for the new key only |
+| 18 | auto-binds new devices to the first account by default when `OWNER_EMAIL` is unset | with `AUTO_CLAIM_SINGLE_OWNER=true` and no `OWNER_EMAIL`, a newly enrolled device is bound to the first account created (`claimed: true`, `registration_status: active`, no claim code), appears in the owner's device list, and passes signed `/api/devices/me` |
 
 ## 4. Backend micro-benchmark (measured, synthetic)
 
@@ -96,7 +97,7 @@ request, including client-side ECDSA signing for device requests.
 | Area | Status | How to verify |
 | --- | --- | --- |
 | Real Firebase Cloud Messaging delivery (high-priority, device asleep) | **Not tested** — no Firebase project/service account in this environment | `docs/FIREBASE-SETUP.md` + `docs/BENCHMARKING.md` |
-| Kotlin client against this backend (Keystore key generation, JWS/ECDSA DER interop, HTTP stack) | **Not tested on a device/emulator** — no Android device available. The Node tests verify the same canonical strings and DER P-256 signatures the Kotlin code produces, and the Kotlin code compiled and passed R8, but runtime interop must be confirmed on a phone | Install APK, open app, claim device, find |
+| Kotlin client against this backend (Keystore key generation, JWS/ECDSA DER interop, HTTP stack) | **Not tested on a device/emulator** — no Android device available. The Node tests verify the same canonical strings and DER P-256 signatures the Kotlin code produces, and the Kotlin code compiled and passed R8, but runtime interop must be confirmed on a phone | Install APK, open app, confirm auto-linked, find |
 | TLS / reverse proxy configuration | Not tested | `docs/BUILD.md` |
 | Real FCM error variations beyond the three invalid-token codes | Not tested | Logs when running with real credentials |
 | `scripts/create-user.js`, `scripts/keygen.js` | `keygen.js` was executed once successfully (key file written, public key printed) and the generated `keys/` directory deleted; `create-user.js` was not executed (same bcrypt/DB calls as the tested register route) | Run as documented in `BUILD.md` |

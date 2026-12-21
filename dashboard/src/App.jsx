@@ -123,7 +123,8 @@ function Auth({ onSignedIn }) {
         {mode === 'register' && (
           <p className="hint">
             Account creation is only open for the first owner, or with the server’s
-            REGISTRATION_SECRET. Devices are linked to this account with a code shown on the phone.
+            REGISTRATION_SECRET. Single-owner backends link newly installed phones to this
+            account automatically; otherwise devices can be added with the code shown on the phone.
           </p>
         )}
       </form>
@@ -227,7 +228,7 @@ function Dashboard({ session, onSignedOut }) {
           loadDevices(selectedId);
           return;
         }
-        timer = setTimeout(tick, 2000);
+        timer = setTimeout(tick, 1000);
       } catch (err) {
         if (stopped) return;
         setPolling(false);
@@ -303,8 +304,9 @@ function Dashboard({ session, onSignedOut }) {
           {loading && <p className="muted small">Loading…</p>}
           {!loading && devices.length === 0 && !showAdd && (
             <p className="muted small">
-              No device linked yet. Install PocketFinder on the phone, open it once, and enter its
-              8-character claim code here.
+              No device linked yet. Install PocketFinder on the phone and open it once: on a
+              single-owner backend it registers and links here automatically. Otherwise use{' '}
+              <strong>Add device</strong> with the code shown on the phone.
             </p>
           )}
 
@@ -332,9 +334,9 @@ function Dashboard({ session, onSignedOut }) {
             <div className="card">
               <h2>Find your phone</h2>
               <p className="muted">
-                Install PocketFinder on your Android phone, open it once and approve location
-                access. Enter the code shown on the phone under “Add device”. After that the app
-                sleeps until you press Find.
+                Install PocketFinder on your Android phone and open it once: it registers itself
+                and, on a single-owner backend, links to your account automatically. Then approve
+                location access. After that the app sleeps until you press Find.
               </p>
             </div>
           )}

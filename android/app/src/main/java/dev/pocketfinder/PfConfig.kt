@@ -15,7 +15,8 @@ object PfConfig {
     val maxFixAgeMs: Long =
         BuildConfig.PF_MAX_FIX_AGE_MS.toLongOrNull()?.coerceIn(30_000L, 3_600_000L) ?: 600_000L
 
-    /** A fix younger than this is reported as fresh; older is reported as cached. */
+    /** A fix younger than this is reported as fresh; older is reported as cached.
+     *  Same threshold the renderer uses to label a result fresh vs cached. */
     const val FRESH_AGE_MS = 30_000L
 
     /** Absolute upper bound for a single acquisition session. */

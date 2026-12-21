@@ -50,6 +50,7 @@ object Backend {
             val result = try {
                 execute(app, method, path, body, signed)
             } catch (t: Throwable) {
+                android.util.Log.w("PocketFinder", "Request $method $path failed: ${t.javaClass.simpleName}: ${t.message}")
                 Result(0, error("NETWORK", t.javaClass.simpleName))
             }
             main.post { cb(result) }
@@ -81,9 +82,12 @@ object Backend {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setFixedLengthStreamingMode(bodyBytes.size)
-            conn.outputStream.use { it.write(bodyBytes) }
         }
 
+        // All request headers MUST be set before any output is written: HttpURLConnection
+        // connects as soon as the body stream is opened, and setRequestProperty() on a
+        // connected request throws IllegalStateException (the signed headers would never
+        // reach the server, so the backend would reject every result upload).
         if (signed) {
             val deviceId = Prefs(ctx).deviceId ?: return Result(0, error("NOT_REGISTERED", "Device is not registered"))
             val ts = System.currentTimeMillis()
@@ -97,6 +101,10 @@ object Backend {
             conn.setRequestProperty("X-PF-Timestamp", ts.toString())
             conn.setRequestProperty("X-PF-Nonce", nonce)
             conn.setRequestProperty("X-PF-Signature", DeviceKeys.sign(canonical))
+        }
+
+        if (body != null) {
+            conn.outputStream.use { it.write(bodyBytes) }
         }
 
         val code = conn.responseCode
