@@ -1,0 +1,130 @@
+# PocketFinder — APK Size Report
+
+**Everything in this report is a measurement** taken from a real release build produced in this
+repository. No figure here is an estimate or a guess. Command transcript:
+[`docs/evidence/apk-measurement.txt`](evidence/apk-measurement.txt) (regenerate with
+`pwsh scripts/measure-apk.ps1`).
+
+## 1. Build under test
+
+| Item | Value |
+| --- | --- |
+| Artifact | `android/app/build/outputs/apk/release/app-release.apk` |
+| Built by | `android/gradlew.ps1` → Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, JDK 21 (bootstrapped toolchain) |
+| Variant | `release`: `isMinifyEnabled = true` (R8), `isShrinkResources = true`, `isDebuggable = false` |
+| SDK | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
+| Dependencies | `firebase-messaging:24.1.2`, `play-services-location:21.4.0` (plus their transitive Play Services / Firebase / AndroidX-core artifacts) |
+| Firebase config | **placeholder** `android/app/google-services.json` (`pocketfinder-placeholder`, project number `000000000000`). The build and its size are valid and the APK is installable; FCM will not work at runtime until you replace it and rebuild (see `FIREBASE-SETUP.md`). |
+| Command public key | Generated for this build (`PF_COMMAND_PUBKEY_B64` in `android/gradle.properties`); matching private key is `backend/keys/command-signing-key.pem` |
+| Signing | **release key** generated for this project (`CN=PocketFinder, O=PocketFinder, C=IN`, `keystore/pocketfinder-release.jks` + `android/keystore.properties`, both gitignored). Certificate SHA-256 `418554bd174de2a1b533962c9583aab93e83b2530966732ce69f7c6b4f67006b`. |
+| APK SHA-256 | `f434c4e5ab36d60b0549ae04cbb4563af613a0b6c4a79a31ab64f9bc4bc14949` |
+| Measurement date | 2026-12-21 (second build, signed with the release key; the first build used the debug key and measured 386,219 bytes) |
+
+## 2. Headline numbers (measured)
+
+| Metric | Bytes | Human |
+| --- | --- | --- |
+| APK file size (`apkanalyzer apk file-size`, file length) | **386,411** | **377.4 KiB (0.37 MiB)** |
+| Estimated download size over the wire (`apkanalyzer apk download-size`) | **272,578** | **266.2 KiB** |
+| Sum of ZIP entry compressed sizes | 376,377 | 367.6 KiB |
+| Sum of ZIP entry uncompressed sizes | 632,168 | 617.4 KiB |
+| ZIP entries | 52 | — |
+| DEX files (`apkanalyzer dex list`) | 1 (`classes.dex`) | 453,460 B uncompressed / 216,879 B stored |
+| DEX references (`apkanalyzer dex references`) | 3,397 | `classes.dex	3397` |
+| Native libraries (`lib/`) | none | 0 B |
+| Assets (`assets/`) | none | 0 B |
+
+> `apkanalyzer download-size` is the Android tooling's estimate of the compressed transfer size
+> (Play-style delivery); the surrounding file-size numbers are exact byte counts.
+
+## 3. Where the bytes are (ZIP entry breakdown)
+
+| Category | Files | Compressed (B) | Uncompressed (B) | Share of APK |
+| --- | ---: | ---: | ---: | ---: |
+| `classes.dex` | 1 | 216,879 | 453,460 | 56.1% |
+| `resources.arsc` (stored uncompressed) | 1 | 143,540 | 143,540 | 37.2% |
+| `res/*` (compiled resources, mostly library drawables/xml) | 31 | 9,249 | 15,604 | 2.4% |
+| `other` (protobuf descriptors, `*.properties`, `kotlin-tooling-metadata.json`) | 16 | 3,927 | 7,849 | 1.0% |
+| `AndroidManifest.xml` | 1 | 2,681 | 11,612 | 0.7% |
+| `META-INF/*` (signature block files) | 2 | 101 | 103 | 0.03% |
+| `lib/*`, `assets/*` | 0 | 0 | 0 | 0% |
+| **Total entries** | **52** | **376,377** | **632,168** | 100% |
+
+Largest individual entries (compressed bytes): `classes.dex` 216,879 · `resources.arsc` 143,540 ·
+`AndroidManifest.xml` 2,681 · `client_analytics.proto` 1,367 · `messaging_event.proto` 1,127 ·
+`res/xN.xml` 785 · `res/ZI.png` 681 · `res/a0.xml` 536 · `messaging_event_extension.proto` 512 ·
+`res/iQ.png` 489.
+
+(The 386,411 B file is 10,034 B larger than the 376,377 B sum of entry payloads because of ZIP
+headers, the APK Signing Block and alignment padding.)
+
+## 4. What is in the code (from `apkanalyzer dex packages`)
+
+The single `classes.dex` contains the app's own 23 `dev.pocketfinder` classes plus R8-retained
+classes from:
+
+- `com.google.firebase.*` (messaging, installations, components, datatransport, concurrent, provider, ktx)
+- `com.google.android.gms.*` (location, common, auth/signin bits, dynamite)
+- `com.google.android.datatransport.*` (pulled transitively by Firebase)
+- `androidx.core.*`, `androidx.versionedparcelable.*`, `androidx.lifecycle.*` (pulled transitively;
+  **not** used for app UI — the UI is plain framework `View`s) and 3 shim classes in
+  `android.support.v4.*`
+
+No `kotlin.*` package, `okhttp3`, `retrofit`, `androidx.appcompat`, `androidx.recyclerview`,
+`com.google.android.material`, Compose, WorkManager, Room or coroutines classes are declared in
+the retained DEX (no `kotlin.*` package is listed by `apkanalyzer dex packages`).
+
+## 5. Manifest components that come from libraries
+
+The merged manifest (printed with `apkanalyzer manifest print`) adds these library entries that the
+app's own manifest does not declare:
+
+- `com.google.firebase.provider.FirebaseInitProvider`
+- `com.google.firebase.iid.FirebaseInstanceIdReceiver` and
+  `com.google.firebase.messaging.FirebaseMessagingService` / `ComponentDiscoveryService`
+- `com.google.android.datatransport.runtime.*` services/receivers, **including
+  `JobInfoSchedulerService` and `AlarmManagerSchedulerBroadcastReceiver`** (Firebase's telemetry
+  transport, transitively included with `firebase-messaging`)
+- `com.google.android.gms.common.api.GoogleApiActivity`
+- `androidx.core.app.CoreComponentFactory` as `appComponentFactory`, and the
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` permission
+
+None of the app's code schedules a JobScheduler job; there is no `RECEIVE_BOOT_COMPLETED`
+permission in the merged manifest, and the app's own components are `SetupActivity`, `FcmService`,
+`LocationSessionService` and `RetryReceiver`. The only alarm the app itself ever sets is the single
+inexact one-shot retry alarm in `RetryReceiver`.
+
+## 6. Honest interpretation
+
+- **The brief's "5–10 KB APK" target is not achievable** for an app that uses FCM and Google Play
+  Services location. Even with R8 full mode, resource shrinking, no AndroidX UI, no Compose, no
+  OkHttp and no native code, the transitive Firebase/Play Services code and `resources.arsc`
+  dominate. 5–10 KB is smaller than the ZIP + signing overhead of almost any installable APK.
+- **Measured result: 386,411 bytes (377.4 KiB).** That is much smaller than a typical
+  Firebase + Play Services app (which usually ships multi-MB) because this project uses only two
+  library dependencies, no appcompat/material/Compose/OkHttp, and shrinks both code and resources.
+  It is still dozens of times above 5–10 KB.
+- **Caveats that could move the number slightly:**
+  - The release signing key generated for this project was used (certificate bytes and the
+    embedded command public key account for the +192 bytes versus the earlier debug-signed build).
+  - The placeholder `google-services.json` was used. Replacing it with your real Firebase config
+    changes resource *values* (project id, sender id, API key) but not their count; size should
+    stay in the same range, though this has not been measured with a real config.
+  - Size was measured for one ABI-independent APK with **no** native libraries, so ABI splits do
+    not apply. An Android App Bundle would deliver roughly the `download-size` figure plus split
+    metadata.
+- **Not measured:** install footprint on a device, incremental update size, or startup time.
+
+## 7. Reproduce
+
+```powershell
+# 1. Build the release APK (uses bootstrapped toolchain or ANDROID_HOME/JAVA_HOME)
+pwsh -File android/gradlew.ps1
+
+# 2. Measure it (prints the report above; -OutFile also saves it)
+pwsh -File scripts/measure-apk.ps1 -OutFile docs/evidence/apk-measurement.txt
+```
+
+`scripts/measure-apk.ps1` uses `apkanalyzer.bat` and `apksigner.bat` from
+`%ANDROID_HOME%` (or `%LOCALAPPDATA%\Temp\opencode\toolchain\sdk` created by
+`scripts/bootstrap-toolchain.ps1`).

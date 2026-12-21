@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "122262418497",
+    "project_id": "pocket-tracker-519ab",
+    "storage_bucket": "pocket-tracker-519ab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:122262418497:android:91e4cc13f10a7fffda02c0",
+        "android_client_info": {
+          "package_name": "dev.pocketfinder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBAO6OoR7q7d9CWU-5t88Zbe-ObGDPoEd4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

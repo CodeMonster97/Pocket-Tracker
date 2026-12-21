@@ -1,0 +1,315 @@
+# PocketFinder — Build & Run Guide
+
+Three parts, in dependency order:
+
+1. **Backend** (Node.js + PostgreSQL + Firebase Admin) — issues JWTs, signs FCM commands, stores locations.
+2. **Android agent** (Kotlin, minSdk 26 / target 36) — built with Gradle; must be built *after* the backend key exists.
+3. **Dashboard** (React + Vite + Google Maps) — static site served by the backend or separately.
+
+Commands below are shown for Windows PowerShell (`pwsh`); Linux/macOS equivalents are the same
+except where noted.
+
+---
+
+## 0. Quick path (Windows, no toolchain installed)
+
+```powershell
+# 1. Backend deps and keys
+cd backend
+npm install
+Copy-Item .env.example .env            # then edit .env (see §1)
+npm run keygen                         # writes keys/command-signing-key.pem, prints PF_COMMAND_PUBKEY_B64 + a JWT_SECRET
+npm run migrate
+npm start                              # http://localhost:8080
+
+# 2. Toolchain (JDK 21 + Android SDK 36 + Gradle 8.13) into %LOCALAPPDATA%\Temp\opencode\toolchain
+cd ..
+pwsh -File scripts/bootstrap-toolchain.ps1
+
+# 3. Configure Android build (values can live in ~/.gradle/gradle.properties instead of the repo)
+#    android/gradle.properties or %USERPROFILE%\.gradle\gradle.properties:
+#      PF_BACKEND_URL=https://your-backend.example.com
+#      PF_COMMAND_PUBKEY_B64=<public key printed by keygen>
+#    and replace android/app/google-services.json with your Firebase file (docs/FIREBASE-SETUP.md)
+
+# 4. Build release APK (runs `gradle wrapper` then `gradle assembleRelease` with the bootstrapped toolchain)
+pwsh -File android/gradlew.ps1
+# -> android/app/build/outputs/apk/release/app-release.apk
+
+# 5. Dashboard
+cd dashboard
+npm install
+"VITE_GOOGLE_MAPS_API_KEY=..." | Set-Content .env   # optional
+npm run build                          # -> dashboard/dist, served by backend if DASHBOARD_DIST=../dashboard/dist
+```
+
+---
+
+## 1. Backend
+
+**Requirements:** Node.js ≥ 20 (verified with v24.11.1), PostgreSQL ≥ 13 (verified against
+PostgreSQL 19.0). No Docker required.
+
+```powershell
+cd backend
+npm install
+Copy-Item .env.example .env
+```
+
+Edit `.env` (full commented template in `backend/.env.example`):
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | `postgres://user:pass@host:5432/db` |
+| `JWT_SECRET` | yes | ≥ 24 chars; `keygen` prints a random one; `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `COMMAND_KEY_FILE` | one of | Path to PKCS#8 PEM command-signing key (default `./keys/command-signing-key.pem`) |
+| `COMMAND_SIGNING_KEY` | one of | Inline PEM with literal `\n` newlines (alternative to the file) |
+| `FCM_SERVICE_ACCOUNT_FILE` | for real pushes | Path to Firebase service account JSON (default `./keys/firebase-service-account.json`). Without it the server runs, `/healthz` says `fcm: not_configured`, finds return `PUSH_FAILED`. |
+| `FCM_SERVICE_ACCOUNT_JSON` | alternative | Inline service account JSON |
+| `PORT` | no | Default `8080` |
+| `TRUST_PROXY` | behind proxy | `true` when Caddy/Nginx terminates TLS in front of Express (also makes rate limiting use `X-Forwarded-For`) |
+| `JWT_TTL_SECONDS` | no | Default `43200` (12 h), range 300–604800 |
+| `REGISTRATION_SECRET` | recommended | If set, `POST /api/auth/register` requires it. If empty, only the **first** account can register. |
+| `AUTO_CLAIM_SINGLE_OWNER` / `OWNER_EMAIL` | no | Personal mode: newly registered devices are bound to `OWNER_EMAIL` automatically. Read the risk note in `SECURITY.md` §4. |
+| `REQUEST_TTL_SECONDS` | no | Command/request validity, default `60` (15–300) |
+| `REQUEST_GRACE_SECONDS` | no | Extra upload window after expiry, default `120` |
+| `LOCATION_HISTORY_LIMIT` | no | Rows kept per device, default `10` |
+| `FIND_RATE_LIMIT_PER_MINUTE` | no | Per-device lookup limit, default `6` |
+| `RATE_LIMITS_ENABLED` | no | Default `true`; set `false` only for tests |
+| `DASHBOARD_DIST` | no | Path to built dashboard, e.g. `../dashboard/dist`; Express then serves it with SPA fallback |
+| `CORS_ORIGIN` | dev only | e.g. `http://localhost:5173` if the dashboard is served from a different origin |
+
+### Generate the signing key
+
+```powershell
+npm run keygen            # add --force to rotate an existing key
+```
+
+Writes `backend/keys/command-signing-key.pem` (gitignored) and prints:
+
+```
+PF_COMMAND_PUBKEY_B64=<SPKI DER base64 public key>
+JWT_SECRET=<random secret>
+```
+
+Put `PF_COMMAND_PUBKEY_B64` into `android/gradle.properties` (or `~/.gradle/gradle.properties`) and
+rebuild the APK. Rotating the key invalidates every installed APK until it is rebuilt with the new
+public key.
+
+### Database
+
+Create an empty database, then:
+
+```powershell
+npm run migrate
+```
+
+`scripts/migrate.js` creates `schema_migrations`, then applies every unapplied
+`migrations/*.sql` file in its own transaction. It is safe to re-run. The schema is
+`migrations/001_init.sql` (tables `users`, `devices`, `location_requests`, `device_locations`,
+`device_nonces`).
+
+### Run
+
+```powershell
+npm start            # node src/server.js
+npm run dev          # node --watch src/server.js
+```
+
+- `GET /healthz` → `{"ok":true,"fcm":"configured"|"not_configured"}`.
+- Put the backend behind HTTPS (Caddy, Nginx, a cloud load balancer, …). The Android app refuses
+  plain `http://` URLs. Set `TRUST_PROXY=true` and make sure the proxy sets `X-Forwarded-For`.
+- Example Caddyfile:
+
+  ```
+  pocketfinder.example.com {
+      reverse_proxy 127.0.0.1:8080
+  }
+  ```
+
+### First owner account
+
+Either use the dashboard's **Create owner account** tab while zero users exist (or with
+`REGISTRATION_SECRET`), or create it from the CLI:
+
+```powershell
+npm run create-user -- owner@example.com "a long unique passphrase"
+```
+
+(`create-user` creates the account or updates its password if the email already exists.)
+
+### Tests and benchmark
+
+```powershell
+npm test                                    # 17 tests against a throwaway embedded PostgreSQL
+npm run bench                               # loopback micro-benchmark (prints to stdout)
+# From repo root, if piping `npm test` hangs in PowerShell:
+pwsh -File scripts/run-backend-tests.ps1 -Reporter tap
+```
+
+The test/benchmark use the devDependencies `embedded-postgres` (downloads real PostgreSQL
+binaries on first run); the production server (`npm start`) does **not** use it.
+
+---
+
+## 2. Android agent
+
+**Requirements:**
+
+- JDK 17 or 21. The bootstrapped toolchain provides JDK 21 at
+  `%LOCALAPPDATA%\Temp\opencode\toolchain\jdk`. A newer system Java (e.g. Java 25) may not be
+  compatible with Gradle 8.13 / AGP 8.13.2 — point `JAVA_HOME` at JDK 17/21.
+- Android SDK with `platforms;android-36`, `build-tools;36.0.0`, `platform-tools` and
+  `cmdline-tools`. `scripts/bootstrap-toolchain.ps1` downloads all of these plus Gradle 8.13 into
+  `%LOCALAPPDATA%\Temp\opencode\toolchain` (`jdk`, `sdk`, `gradle-8.13`). Android Studio's SDK
+  Manager works too: set `ANDROID_HOME` and `JAVA_HOME`.
+- Internet access on first build (Gradle resolves AGP 8.13.2, Kotlin 2.2.21, google-services
+  4.4.4, `firebase-messaging:24.1.2`, `play-services-location:21.4.0`).
+
+### Configuration (`gradle.properties`)
+
+`android/gradle.properties` holds non-secret defaults; put your values in
+`%USERPROFILE%\.gradle\gradle.properties` (or pass `-P`) so they are not committed:
+
+```properties
+PF_BACKEND_URL=https://pocketfinder.example.com
+PF_COMMAND_PUBKEY_B64=<public key from npm run keygen>
+# Optional tunables (defaults shown):
+# PF_ACQUIRE_TIMEOUT_MS=30000      # bounded to 5000..45000
+# PF_TARGET_ACCURACY_M=10          # bounded to 3..200
+# PF_MAX_FIX_AGE_MS=600000         # bounded to 30000..3600000 (10 min fallback cache)
+```
+
+These become `BuildConfig` fields. There are no secrets in the APK: the command public key is
+public, and the backend URL is just a URL. `PF_BACKEND_URL` must be `https://`.
+
+### Firebase config file
+
+`android/app/google-services.json` is a **placeholder** in this repo. Replace it with your
+project's file (package `dev.pocketfinder`) before expecting pushes to work — see
+`FIREBASE-SETUP.md`.
+
+### Release signing
+
+Without a release keystore the release build is signed with the debug key (installable for
+testing; **not** distributable). To sign properly, create `android/keystore.properties` (gitignored
+by convention — keep it out of version control):
+
+```properties
+storeFile=../keystore/pocketfinder-release.jks
+storePassword=...
+keyAlias=pocketfinder
+keyPassword=...
+```
+
+```powershell
+keytool -genkeypair -v -keystore keystore\pocketfinder-release.jks -alias pocketfinder `
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+When `keystore.properties` exists, `assembleRelease` uses it. Keep the keystore backed up: you
+need the same key to ship updates.
+
+### Build
+
+```powershell
+# Wrapper script: uses bootstrapped toolchain when present, otherwise ANDROID_HOME/JAVA_HOME + gradle on PATH
+pwsh -File android\gradlew.ps1
+
+# Or directly (with JAVA_HOME and ANDROID_HOME set):
+cd android
+.\gradlew.bat assembleRelease
+```
+
+Output: `android\app\build\outputs\apk\release\app-release.apk`.
+
+Install on a USB-connected phone (USB debugging enabled):
+
+```powershell
+adb install -r android\app\build\outputs\apk\release\app-release.apk
+```
+
+`android/gradlew.ps1` runs `gradle wrapper --gradle-version 8.13` and then
+`gradle assembleRelease` using `%LOCALAPPDATA%\Temp\opencode\toolchain\gradle-8.13\bin\gradle.bat`.
+The standard wrapper files (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`) are also committed and
+download Gradle 8.13 themselves if you have internet access.
+
+Build notes:
+
+- Build with `android.useAndroidX=true` (already set): Firebase and Play Services pull AndroidX
+  classes transitively even though the app's own UI uses framework views only.
+- R8 minification and resource shrinking are enabled for `release`. `proguard-rules.pro` adds
+  repackaging/optimisation, log-stripping, and `-dontwarn` rules for optional annotations; app
+  components are kept through the manifest and Firebase/Play Services' own consumer rules.
+- `lint.checkReleaseBuilds = false` is set so release assembly does not run lint; run
+  `.\gradlew.bat lint` separately if you want lint results.
+- Measured size and contents: `APK-SIZE-REPORT.md` (`pwsh -File scripts/measure-apk.ps1`).
+
+### Phone setup after install
+
+1. Open **PocketFinder**. Approve location (**While using the app** first, then **Allow all the
+   time** when offered — required for lookups while the screen is off). Notifications are optional
+   (Android 13+); the app still runs its foreground service without them.
+2. The app registers automatically and shows an 8-character **claim code** (15-minute validity,
+   reissued each time it registers while unclaimed).
+3. In the dashboard: **Add device** → enter the code. The phone screen updates to
+   *Owner: linked to your account* on the next refresh/launch.
+4. Done. The app is now dormant — no service, no timers, no location listeners until **Find my
+   phone** is pressed.
+
+---
+
+## 3. Dashboard
+
+**Requirements:** Node.js ≥ 20.
+
+```powershell
+cd dashboard
+npm install
+Copy-Item .env.example .env      # optionally set VITE_GOOGLE_MAPS_API_KEY
+npm run dev                      # http://localhost:5173, proxies /api and /healthz to http://localhost:8080
+npm run build                    # production files in dashboard/dist
+npm run preview                  # serve dist locally (no API proxy; see below)
+```
+
+Production options:
+
+- **Same origin (recommended):** set `DASHBOARD_DIST=../dashboard/dist` in `backend/.env` and
+  restart the backend. Express serves the built files and falls back to `index.html` for
+  non-API GET routes; `/api/*` stays on the same origin, so no CORS is involved.
+- **Separate static host:** serve `dashboard/dist` from any HTTPS static host and reverse-proxy
+  `/api/*` to the backend on the same origin (or set `CORS_ORIGIN=https://dashboard.example.com`
+  in `.env`; only one origin is supported).
+
+Dashboard `.env`:
+
+| Variable | Meaning |
+| --- | --- |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google Maps JavaScript API key, restricted by HTTP referrer. Optional: without it the dashboard shows coordinates + map links. |
+
+Notes:
+
+- Sessions (JWT) are stored in browser `localStorage`; sign out removes it. 401 responses sign the
+  user out automatically.
+- Polling: after pressing **Find my phone**, the dashboard polls `/api/devices/:id/location` every
+  2 s **only while that lookup is `pending`**, and stops when it completes, fails, expires, or
+  ~130 s after `expires_at`. It never polls when idle.
+- The map shows latitude/longitude as reported with a marker and accuracy circle; freshness is
+  computed from `captured_at`, and cached fixes are labelled as cached with their real age.
+
+---
+
+## 4. End-to-end smoke test
+
+1. Backend reachable over HTTPS with real command key + Firebase service account.
+2. APK built with the matching `PF_COMMAND_PUBKEY_B64`, `PF_BACKEND_URL` and real
+   `google-services.json`; installed on a phone with Google Play services.
+3. Open the app once, approve location, note the claim code.
+4. Dashboard: create owner account / sign in → Add device → enter code.
+5. Turn the phone screen off, put it down, press **Find my phone**. Expect a location within
+   ~5–30 s (or an explained error code such as `LOCATION_TIMEOUT`, `BACKGROUND_PERMISSION_DENIED`,
+   `FGS_BLOCKED`, `REQUEST_EXPIRED`).
+6. Press **Find my phone** again — it should work; the phone stays dormant in between.
+
+If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
+`COMPATIBILITY.md`.

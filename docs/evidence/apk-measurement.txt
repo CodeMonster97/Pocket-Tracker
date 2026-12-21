@@ -1,0 +1,45 @@
+# PocketFinder APK measurement
+Generated: 2026-12-21 20:22:27 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\android\app\build\outputs\apk\release\app-release.apk
+Bytes: 386411
+SHA-256: f434c4e5ab36d60b0549ae04cbb4563af613a0b6c4a79a31ab64f9bc4bc14949
+
+## apkanalyzer
+apk summary:     dev.pocketfinder	1	1.0.0
+apk file-size:   386411
+apk download-size:272578
+dex list:        classes.dex
+dex references:  classes.dex	3397
+
+## Signature (apksigner verify --print-certs)
+Signer #1 certificate DN: CN=PocketFinder, O=PocketFinder, C=IN
+Signer #1 certificate SHA-256 digest: 418554bd174de2a1b533962c9583aab93e83b2530966732ce69f7c6b4f67006b
+Signer #1 certificate SHA-1 digest: 6637dee83de0528cdf1bfdfa90b5d01ddabf5761
+Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
+
+## Entry breakdown (ZIP compressed / uncompressed bytes)
+
+Category                   Files CompressedBytes UncompressedBytes
+--------                   ----- --------------- -----------------
+DEX                            1       216879.00         453460.00
+resources.arsc                 1       143540.00         143540.00
+res/* (compiled resources)    31         9249.00          15604.00
+other                         16         3927.00           7849.00
+AndroidManifest.xml            1         2681.00          11612.00
+META-INF/*                     2          101.00            103.00
+TOTAL entries=52 compressed=376377 uncompressed=632168
+
+Largest 10 entries:
+
+Name                              Comp    Raw
+----                              ----    ---
+classes.dex                     216879 453460
+resources.arsc                  143540 143540
+AndroidManifest.xml               2681  11612
+client_analytics.proto            1367   2982
+messaging_event.proto             1127   2381
+res/xN.xml                         785   2456
+res/ZI.png                         681    681
+res/a0.xml                         536   1228
+messaging_event_extension.proto    512    883
+res/iQ.png                         489    489

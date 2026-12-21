@@ -1,0 +1,234 @@
+# PocketFinder — Architecture
+
+PocketFinder is a three-part system: a minimal Android agent that sleeps until asked, a
+Node/Express backend that owns policy and crypto, and a React dashboard that the owner uses
+to ask. This document is the contract between the three; the Android platform constraints
+behind it are in `ANDROID-LIMITATIONS.md`.
+
+```
+┌──────────────────┐   HTTPS (JWT)    ┌──────────────────────┐   HTTPS (device ECDSA)   ┌────────────────────┐
+│  React dashboard │ ───────────────► │  Express + Postgres  │ ◄─────────────────────── │  Android agent     │
+│  (Google Maps)   │ ◄─────────────── │  Firebase Admin SDK  │                          │  Keystore P-256    │
+└──────────────────┘   location JSON  └──────────┬───────────┘                          └─────────┬──────────┘
+                                                 │ FCM data msg (high priority, signed)             │
+                                                 └─────────────────────────────────────────────────►┘
+                                                                                (wakes app, no payload secrets)
+```
+
+## 1. Trust model
+
+| Actor | Holds | Can do |
+| --- | --- | --- |
+| Owner (browser) | account password → short-lived JWT | list own devices, claim a device, request a lookup, read latest location |
+| Backend | DB, FCM service account, **command-signing private key** | sign commands, deliver pushes, verify device signatures, enforce ownership/expiry/rate limits |
+| Android agent | **non-exportable EC P-256 private key in Android Keystore** | verify signed commands, produce signed responses; cannot request lookups |
+| Firebase | routing only | deliver opaque payloads |
+
+Key points:
+
+- The FCM token is a routing address, **not** a credential. It appears in no auth check.
+- The backend's command-signing key never leaves the server. The corresponding **public**
+  key is pinned in the APK at build time (`COMMAND_PUBKEY_B64`). Compromising the APK
+  reveals only a public key.
+- The device authenticates with ECDSA over a canonical string, so no long-lived bearer
+  secret exists on the phone. The private key is generated inside Android Keystore and is
+  not exportable (`setUserAuthenticationRequired(false)`, `PURPOSE_SIGN`).
+- A push payload contains no secret; it contains a request id, timestamps, a nonce and a
+  signature. Replaying it is useless: the device remembers recently executed request ids.
+
+## 2. Canonical strings and signatures
+
+All strings are UTF-8, joined with `\n`, **no trailing newline**. Signatures are ECDSA
+P-256 / SHA-256, DER-encoded, base64url (no padding). JSON bodies are hashed over the exact
+bytes sent.
+
+**Command (backend → device), verified in `CommandVerifier`:**
+
+```
+PFCMD1
+{command}
+{request_id}
+{device_id}
+{issued_at}          ISO-8601 UTC, millisecond precision
+{expires_at}         ISO-8601 UTC, millisecond precision
+{nonce}              base64url, 16 random bytes
+```
+
+Device checks, in order: version field, `device_id` matches itself, `command == FIND_DEVICE`,
+clock within `[issued_at − 60 s, expires_at]`, `expires_at − issued_at ≤ 300 s`, signature
+valid against the pinned public key, `request_id` not in the replay cache. Any failure →
+signed `COMMAND_REJECTED` report, no location acquisition.
+
+**Device request (device → backend), verified in `middleware/deviceAuth.js`:**
+
+```
+PFREQ1
+{METHOD}
+{PATH}               e.g. /api/devices/location-response
+{device_id}
+{timestamp_ms}
+{nonce}
+{sha256_hex(raw_body)}      hex of SHA-256 over the exact request body ("" for GET)
+```
+
+Headers: `X-PF-Device`, `X-PF-Timestamp`, `X-PF-Nonce`, `X-PF-Signature`. The backend
+requires ±120 s clock skew, a nonce it has never seen (10-minute replay table), and a known
+device whose stored public key verifies the signature. Unsigned or stale requests are 401.
+
+**Enrollment proof-of-possession:**
+
+```
+PFENROLL1
+{installation_id}
+{public_key_b64}      SPKI DER, base64
+{timestamp_ms}
+```
+
+This proves the caller owns the private key it is enrolling. TLS protects transport; the
+proof prevents junk/rotated-key confusion.
+
+## 3. Lifecycle (State A → B → C)
+
+**State A — Dormant.** No service, no receiver registered at runtime, no timer, no socket,
+no location listener. The only live thing is the FCM registration held by Play Services.
+Process may be dead for days.
+
+**State B — Active (bounded).**
+
+1. FCM high-priority data message → `FcmService.onMessageReceived()`.
+2. Verify command (§2). Reject early on replay/expiry.
+3. If `ACCESS_FINE_LOCATION` is missing → signed failure report, stop.
+4. Start `LocationSessionService` (`foregroundServiceType="location"`), which calls
+   `startForeground()` immediately with a silent, low-importance notification.
+5. Acquire: Fused Location Provider if present, else `LocationManager`. Best-fix strategy:
+   fresh fix beats cached; first fix ≤ 10 m ends the session; hard cap 30 s (configurable,
+   max 45 s); partial wake lock 60 s; battery level read from the sticky battery broadcast.
+
+**State C — Completed.** Remove location updates, release wake lock, upload signed result
+(or a signed error), `stopForeground(STOP_FOREGROUND_REMOVE)`, `stopSelf()`. Nothing is left
+running. Failed uploads are queued (max 3) and retried by a single inexact alarm with
+exponential backoff (30 s → 1 m → 2 m → … cap 6 h, max 8 attempts).
+
+## 4. Backend API
+
+All JSON. `Authorization: Bearer <jwt>` for owner routes; `X-PF-*` signature for device
+routes. Errors are `{ error: { code, message } }` with stable machine codes.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | bootstrap secret (optional) | create the owner account |
+| POST | `/api/auth/login` | password | issue JWT (12 h) |
+| GET | `/api/auth/me` | JWT | account + devices |
+| POST | `/api/devices/register` | enrollment PoP | idempotent enroll, returns device id + claim code |
+| PUT | `/api/devices/token` | device signature | update FCM token |
+| GET | `/api/devices/me` | device signature | device's own view (`device_id`, `claimed`, `registration_status`) |
+| POST | `/api/devices/claim` | JWT | bind device to owner with the 8-char code |
+| GET | `/api/devices` | JWT | list owned devices |
+| POST | `/api/devices/:deviceId/find` | JWT + ownership | create request, sign + push command |
+| POST | `/api/devices/location-response` | device signature | store location or error, complete request |
+| GET | `/api/devices/:deviceId/location` | JWT + ownership | latest location + request status |
+| GET | `/api/devices/:deviceId/status` | JWT + ownership | device/request status, no coordinates |
+| GET | `/healthz` | none | liveness |
+
+**Find flow.** Validate ownership → per-device rate limit (default 6/min) → reject if a
+pending request already exists (`REQUEST_IN_PROGRESS`) → insert `location_requests`
+(`pending`, `expires_at = now + 60 s`) → sign command → `send()` with `priority: high`,
+`ttl: 60 s`, data-only, `collapse_key` = request id → return
+`{request_id, expires_at, delivery}`. While a request is `pending`, another find for the
+same device is refused with 429 `REQUEST_IN_PROGRESS` (per-device limiter default
+6/min). The dashboard polls `/location` every 2 s **only while the lookup it started is
+`pending`**, and stops as soon as the request is `completed`, `failed` or `expired`
+(bounded at `expires_at` + the 120 s grace + margin). That polling lives in the browser,
+never on the phone.
+
+**Response flow.** Verify device signature → request exists, belongs to this device, is
+`pending` → reject if `now > expires_at + 120 s` (`REQUEST_EXPIRED`) → insert
+`device_locations` → mark request `completed` or `failed` with `error_code`. A device error
+report marks the request `failed` and is returned to the dashboard verbatim. A retry after a
+lost response (request already `completed`/`failed`) returns 200
+`{status, duplicate: true}` without inserting a second location. Retention and the 30-day
+request prune run in the same transaction as a successful insert.
+
+## 5. Database (PostgreSQL)
+
+`migrations/001_init.sql` is the source of truth. Summary:
+
+- `users` — email (case-insensitive unique), bcrypt hash, `created_at`.
+- `devices` — `installation_id` unique, `public_key` (SPKI b64), `fcm_token`,
+  `token_updated_at`, hardware/OS metadata, `permissions` jsonb, `claim_code_hash` +
+  expiry, `user_id` (null until claimed), `registration_status`
+  (`pending_claim` | `active` | `revoked`), `last_seen_at`, `last_command_at`,
+  `fcm_failure_count`.
+- `location_requests` — prefixed id (`req_…`), `device_id`, status
+  (`pending` | `completed` | `failed` | `expired`), `created_at`, `expires_at`,
+  `completed_at`, `error_code`, `error_message`, `fcm_message_id`.
+- `device_locations` — one row per completed lookup: coordinates, accuracy, provider,
+  `is_cached`, optional altitude/speed/bearing, battery %, `captured_at`, `received_at`.
+- `device_nonces` — `(device_id, nonce)` PK, `seen_at`; used rows older than 15 min are
+  pruned opportunistically by `deviceAuth`.
+
+Indexes: `devices(installation_id)`, `devices(user_id)`, `devices(fcm_token)`,
+`location_requests(device_id, created_at desc)`, `device_locations(device_id, captured_at desc)`,
+partial index on pending requests for expiry sweeps.
+
+**Retention.** Only the last `LOCATION_HISTORY_LIMIT` (default 10) locations per device are
+kept; older rows are deleted in the same transaction as the insert. Requests older than 30
+days are pruned by a lazy sweep on write (no cron required). No breadcrumb trail, no
+background history.
+
+## 6. Android module map
+
+```
+app/src/main/java/dev/pocketfinder/
+  PfConfig.kt            build-time config + tunables, no secrets
+  Prefs.kt               SharedPreferences (ids, status, replay cache, pending uploads)
+  DeviceKeys.kt          AndroidKeyStore EC P-256 keypair, signing, SPKI export
+  Backend.kt             HttpURLConnection client, signed headers, JSON, error mapping
+  Registrar.kt           idempotent enroll / token update / claim state / backoff retry
+  RetryReceiver.kt       one-shot alarm handler (registration + queued uploads)
+  FcmService.kt          onMessageReceived / onNewToken
+  CommandVerifier.kt     canonical string + pinned ECDSA verify + replay cache
+  LocationSessionService.kt  foreground service, 30 s bounded acquisition, upload, stop
+  LocationAcquirer.kt    FLP primary, LocationManager fallback, best-fix selection
+  Reporter.kt            builds signed success/failure payloads
+  SetupActivity.kt       one screen, views built in code: permissions, status, claim code, last request
+```
+
+No XML layouts, no AndroidX UI libraries, no Material, no Compose, no OkHttp, no
+coroutines, no WorkManager, no native libraries. (AndroidX `core`/`annotation`/`lifecycle`
+classes arrive transitively through `firebase-messaging` and `play-services-location`; they
+are not used for app UI.) R8 full mode + resource shrinking are on for release.
+
+## 7. Configuration knobs
+
+Android (`gradle.properties` → `BuildConfig`): `PF_BACKEND_URL`, `PF_COMMAND_PUBKEY_B64`,
+`PF_ACQUIRE_TIMEOUT_MS` (30000), `PF_TARGET_ACCURACY_M` (10), `PF_MAX_FIX_AGE_MS` (600000).
+Overrides belong in `~/.gradle/gradle.properties`, never in the repo.
+
+Backend (`.env`, see `backend/.env.example`): `PORT`, `TRUST_PROXY`, `DATABASE_URL`,
+`JWT_SECRET`, `JWT_TTL_SECONDS` (43200), `COMMAND_KEY_FILE` or `COMMAND_SIGNING_KEY`
+(PKCS#8 PEM; default file `./keys/command-signing-key.pem`),
+`FCM_SERVICE_ACCOUNT_FILE` (default `./keys/firebase-service-account.json`) or
+`FCM_SERVICE_ACCOUNT_JSON`, `REGISTRATION_SECRET`, `AUTO_CLAIM_SINGLE_OWNER`,
+`OWNER_EMAIL`, `REQUEST_TTL_SECONDS` (60), `REQUEST_GRACE_SECONDS` (120),
+`LOCATION_HISTORY_LIMIT` (10), `FIND_RATE_LIMIT_PER_MINUTE` (6), `DASHBOARD_DIST`,
+`CORS_ORIGIN`, `RATE_LIMITS_ENABLED`.
+
+Dashboard (`dashboard/.env`): `VITE_GOOGLE_MAPS_API_KEY` (optional; without it the
+dashboard shows coordinates and map links instead of an embedded map).
+
+## 8. Error codes (shared vocabulary)
+
+- **Reported by the phone** (stored as `location_requests.error_code`, shown by dashboard):
+  `PERMISSION_DENIED`, `BACKGROUND_PERMISSION_DENIED`, `LOCATION_DISABLED`,
+  `LOCATION_TIMEOUT`, `LOCATION_UNAVAILABLE`, `FGS_BLOCKED`, `COMMAND_REJECTED`,
+  `COMMAND_EXPIRED`, `COMMAND_REPLAY`, `CLOCK_SKEW`. The backend sanitises unknown codes
+  to `DEVICE_ERROR`.
+- **Emitted by the backend**: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
+  `EMAIL_TAKEN`, `CLAIM_INVALID`, `DEVICE_NOT_FOUND`, `DEVICE_UNREACHABLE`, `PUSH_FAILED`,
+  `REQUEST_NOT_FOUND`, `REQUEST_EXPIRED`, `REQUEST_IN_PROGRESS`, `RATE_LIMITED`,
+  `PAYLOAD_TOO_LARGE`, `INTERNAL`, and `CLOCK_SKEW` (device request timestamp).
+- **Local to the app/browser**: `NETWORK`, `CONFIG` (backend URL not HTTPS), `NOT_REGISTERED`.
+
+The dashboard maps these to human sentences (`dashboard/src/errors.js`); the phone never
+invents a coordinate it does not have.

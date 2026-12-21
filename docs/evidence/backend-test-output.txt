@@ -1,0 +1,119 @@
+TAP version 13
+# Subtest: PocketFinder backend
+    # Subtest: reports health without leaking configuration
+    ok 1 - reports health without leaking configuration
+      ---
+      duration_ms: 56.5634
+      type: 'test'
+      ...
+    # Subtest: rejects malformed JSON and unknown routes cleanly
+    ok 2 - rejects malformed JSON and unknown routes cleanly
+      ---
+      duration_ms: 48.4134
+      type: 'test'
+      ...
+    # Subtest: guards every sensitive endpoint with authentication
+    ok 3 - guards every sensitive endpoint with authentication
+      ---
+      duration_ms: 32.3224
+      type: 'test'
+      ...
+    # Subtest: bootstraps the first owner account, then closes open registration
+    ok 4 - bootstraps the first owner account, then closes open registration
+      ---
+      duration_ms: 172.4482
+      type: 'test'
+      ...
+    # Subtest: logs in with case-insensitive email and rejects wrong passwords
+    ok 5 - logs in with case-insensitive email and rejects wrong passwords
+      ---
+      duration_ms: 452.6358
+      type: 'test'
+      ...
+    # Subtest: enrolls a device once and rotates the claim code without duplicating it
+    ok 6 - enrolls a device once and rotates the claim code without duplicating it
+      ---
+      duration_ms: 31.812
+      type: 'test'
+      ...
+    # Subtest: requires the correct claim code and binds the device to one owner
+    ok 7 - requires the correct claim code and binds the device to one owner
+      ---
+      duration_ms: 28.7882
+      type: 'test'
+      ...
+    # Subtest: refuses cross-owner access
+    ok 8 - refuses cross-owner access
+      ---
+      duration_ms: 320.236
+      type: 'test'
+      ...
+    # Subtest: authenticates device requests with ECDSA, rejects replays, and updates tokens
+    ok 9 - authenticates device requests with ECDSA, rejects replays, and updates tokens
+      ---
+      duration_ms: 26.8448
+      type: 'test'
+      ...
+    # Subtest: sends a signed, high-priority, data-only FCM command and rate limits lookups
+    ok 10 - sends a signed, high-priority, data-only FCM command and rate limits lookups
+      ---
+      duration_ms: 23.9512
+      type: 'test'
+      ...
+    # Subtest: records a signed failure report from the device and shows it to the owner
+    ok 11 - records a signed failure report from the device and shows it to the owner
+      ---
+      duration_ms: 20.0144
+      type: 'test'
+      ...
+    # Subtest: stores a fresh location, flags cached fixes, and is idempotent on retries
+    ok 12 - stores a fresh location, flags cached fixes, and is idempotent on retries
+      ---
+      duration_ms: 21.3517
+      type: 'test'
+      ...
+    # Subtest: rejects late results after the request and grace period expire
+    ok 13 - rejects late results after the request and grace period expire
+      ---
+      duration_ms: 11.2618
+      type: 'test'
+      ...
+    # Subtest: validates response payloads strictly
+    ok 14 - validates response payloads strictly
+      ---
+      duration_ms: 49.9247
+      type: 'test'
+      ...
+    # Subtest: retains only the configured number of fixes per device
+    ok 15 - retains only the configured number of fixes per device
+      ---
+      duration_ms: 57.6479
+      type: 'test'
+      ...
+    # Subtest: handles invalid FCM tokens, marks the device unreachable, and recovers on token update
+    ok 16 - handles invalid FCM tokens, marks the device unreachable, and recovers on token update
+      ---
+      duration_ms: 22.5213
+      type: 'test'
+      ...
+    # Subtest: supports single-owner auto-claim and clears ownership when the device key rotates
+    ok 17 - supports single-owner auto-claim and clears ownership when the device key rotates
+      ---
+      duration_ms: 23.8781
+      type: 'test'
+      ...
+    1..17
+ok 1 - PocketFinder backend
+  ---
+  duration_ms: 8098.3579
+  type: 'suite'
+  ...
+1..1
+# tests 17
+# suites 1
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8884.4593

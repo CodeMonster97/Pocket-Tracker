@@ -1,0 +1,10 @@
+PocketFinder backend micro-benchmark (loopback, synthetic)
+Date: 2026-12-21T14:38:48.587Z
+Node: v24.11.1 | OS: Windows_NT 10.0.26300 x64 | CPU: 11th Gen Intel(R) Core(TM) i5-11300H @ 3.10GHz (8 logical) | RAM: 7.8 GiB
+Database: PostgreSQL 19.0 (embedded-postgres, same machine)
+Transport: global fetch (undici) over 127.0.0.1; single backend process; fake FCM (no network).
+
+A. Signed device request  GET /api/devices/me          : 300 req | mean 3.40 ms | p50 2.75 ms | p95 6.65 ms | p99 10.79 ms | max 49.84 ms | 294 req/s
+B. Owner JWT request      GET /api/devices             : 300 req | mean 1.43 ms | p50 1.14 ms | p95 3.34 ms | p99 5.10 ms | max 6.35 ms | 697 req/s
+C. Location upload leg    POST /api/devices/location-response (device ECDSA + tx): 100 req | mean 6.44 ms | p50 5.63 ms | p95 10.28 ms | p99 13.95 ms | max 19.79 ms | 155 req/s
+D. Full lookup cycle      POST /find + POST /location-response (fake FCM, no network): 100 req | mean 11.58 ms | p50 10.20 ms | p95 18.74 ms | p99 23.42 ms | max 23.86 ms | 86 req/s

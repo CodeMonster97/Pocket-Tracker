@@ -1,0 +1,32 @@
+# Secrets and local config — never commit
+backend/.env
+backend/keys/
+*.pem
+android/keystore.properties
+keystore/
+*.jks
+*.keystore
+dashboard/.env
+dashboard/.env.local
+
+# Dependencies / build output
+node_modules/
+backend/node_modules/
+dashboard/node_modules/
+dashboard/dist/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+
+# Logs / scratch / packaged APK copies
+dist/
+*.log
+*.apk
+*.aab
+*.hprof
+.DS_Store
+Thumbs.db
