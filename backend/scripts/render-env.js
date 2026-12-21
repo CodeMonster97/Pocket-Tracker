@@ -9,7 +9,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 
-function commandKeyValue(env) {
+function commandKeyPem(env) {
   if (env.COMMAND_SIGNING_KEY) return env.COMMAND_SIGNING_KEY.replace(/\\n/g, '\n');
   const file = env.COMMAND_KEY_FILE || './keys/command-signing-key.pem';
   return fs.readFileSync(file, 'utf8');
@@ -23,21 +23,24 @@ function serviceAccountValue(env) {
 }
 
 const env = process.env;
-const key = commandKeyValue(env);
+const key = commandKeyPem(env);
 const account = serviceAccountValue(env);
 
-// Escape newlines as a literal \n so the PEM fits on one line in the Render UI.
-const keySingleLine = key.replace(/\r?\n/g, '\\n');
+// Base64 of the whole PEM: no newlines or escapes to mangle when pasted into a
+// web dashboard. The backend decodes it with COMMAND_SIGNING_KEY_B64.
+const keyB64 = Buffer.from(key.replace(/\r\n/g, '\n'), 'utf8').toString('base64');
 
 console.log('# Paste each value below into the matching variable in Render -> Environment.');
 console.log('# Do not include the heading line itself.\n');
-console.log('COMMAND_SIGNING_KEY');
-console.log(keySingleLine);
+console.log('COMMAND_SIGNING_KEY_B64');
+console.log(keyB64);
 console.log('');
 console.log('FCM_SERVICE_ACCOUNT_JSON');
 console.log(account);
 console.log('');
 console.log('# Also required on Render:');
-console.log('#   DATABASE_URL   = Render PostgreSQL "Internal Database URL"');
+console.log('#   DATABASE_URL   = PostgreSQL URL reachable from Render, e.g. Supabase session pooler with');
+console.log('#                    ?sslmode=require&uselibpqcompat=true');
 console.log('#   JWT_SECRET     = ' + (env.JWT_SECRET ? 'reuse the value from backend/.env (already set locally)' : 'a random string of 48+ chars'));
-console.log('# Remove COMMAND_KEY_FILE and FCM_SERVICE_ACCOUNT_FILE on Render: those files are not deployed.');
+console.log('#   TRUST_PROXY    = true (Render terminates TLS in front of the app)');
+console.log('# Remove COMMAND_SIGNING_KEY, COMMAND_KEY_FILE and FCM_SERVICE_ACCOUNT_FILE on Render.');
