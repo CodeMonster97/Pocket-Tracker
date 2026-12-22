@@ -112,10 +112,10 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 **Verified in this repository (measured):**
 
 - Release APK builds successfully (Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, R8 + resource shrink)
-  and measures **388,279 bytes (379.2 KiB)**; download estimate **274,467 bytes**; a single
+  and measures **388,579 bytes (379.5 KiB)**; download estimate **274,682 bytes**; a single
   `classes.dex`; no native libraries ([`APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md)). The
-  packaged `dist/Compass-1.0.7.apk` (versionCode 8, SHA-256
-  `67248a5895a4ee7cd101dc7a5c2540e9a85cfe5b811877c149407b010344d06d`) is labelled **Compass**,
+  packaged `dist/Compass-1.0.8.apk` (versionCode 9, SHA-256
+  `3ca8a1b5f9dcf7c230c276c98cf2765c025c06b401e74ad0b956da784b5950cb`) is labelled **Compass**,
   built with the real Firebase config for project `pocket-tracker-519ab` (package
   `dev.pocketfinder`) and `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`.
 - The app's entire UI is a responsive magnetic compass dial (`CompassView`, using the
@@ -125,7 +125,10 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   permission and battery configuration. Registration, auto-link and the one-time first-run
   location prompt still run automatically on open; there are no status cards, claim-code card or
   action buttons. Sensors are registered only between `onResume` and `onPause`; the compass never
-  requests location and is not involved in lookups.
+  requests location and is not involved in lookups. For smoothness it samples the orientation
+  sensors at the game rate (~50 Hz), uses time-based smoothing independent of sensor rate, reuses
+  preallocated drawing paths/rects and caches the formatted heading (rebuilt only when the whole
+  degree changes), and launches with a dark `AppTheme` window so there is no white flash.
 - Backend: **18/18 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
   real HTTP; covers auth, enrollment, auto-claim, manual claim, ownership isolation, ECDSA device
   auth, replay rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace,
@@ -153,7 +156,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Honest limitations
 
 - **The 5–10 KB APK target is impossible** with FCM + Google Play Services location. The measured
-  release APK here is **388,279 bytes** — far smaller than a typical Firebase app because only two
+  release APK here is **388,579 bytes** — far smaller than a typical Firebase app because only two
   libraries are used, no AndroidX UI/Material/Compose/OkHttp/coroutines/native code is included,
   and R8 + resource shrinking are on — but still dozens of times above 10 KB. Treat the measured
   379 KB as the result, not a promise for every configuration.

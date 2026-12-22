@@ -26,8 +26,8 @@ android {
         applicationId = "dev.pocketfinder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.0.7"
+        versionCode = 9
+        versionName = "1.0.8"
 
         buildConfigField("String", "PF_BACKEND_URL", q(prop("PF_BACKEND_URL", "https://pocketfinder.example.com")))
         buildConfigField("String", "PF_COMMAND_PUBKEY_B64", q(prop("PF_COMMAND_PUBKEY_B64", "")))

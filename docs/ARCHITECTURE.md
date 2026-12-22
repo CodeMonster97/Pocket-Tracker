@@ -211,7 +211,14 @@ portrait, landscape and on tablets; the only overlay is a 48 dp settings button 
 the top-right (offset by system-bar/cutout insets) that opens
 `Settings.ACTION_APPLICATION_DETAILS_SETTINGS` for the app. `CompassView` registers orientation
 sensors from `SetupActivity.onResume` and unregisters in `onPause`, so it reads motion sensors only
-while the screen is visible. It is independent of the lookup path: `LocationSessionService`,
+while the screen is visible. `CompassView` samples at `SENSOR_DELAY_GAME` (~50 Hz, falling back to
+`SENSOR_DELAY_UI` if refused), smooths with time-based exponential filters (45 ms azimuth,
+90 ms accelerometer/magnetometer low-pass) so the feel does not depend on sensor rate, and reuses
+preallocated `Path`/`RectF` objects plus a cached formatted heading (rebuilt only when the whole
+degree changes) so `onDraw` creates no paths, rects or text strings unless the heading degree
+changes. The app
+theme (`AppTheme`, `res/values/styles.xml`) uses `#07101D` as window background to avoid a white
+flash at launch. It is independent of the lookup path: `LocationSessionService`,
 `LocationAcquirer`, `FcmService`, `Registrar` and `Reporter` do not reference it.
 
 ## 7. Configuration knobs

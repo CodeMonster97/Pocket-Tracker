@@ -168,16 +168,6 @@ class SetupActivity : Activity() {
         requestPermissions(permissions, RC_LOCATION)
     }
 
-    private fun requestBackgroundLocation() {
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-            // Android 10 still offers a runtime dialog for background location.
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), RC_BACKGROUND)
-        } else {
-            // Android 11+ only allows "Allow all the time" from the settings page.
-            openAppSettings()
-        }
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,

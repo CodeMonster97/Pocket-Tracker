@@ -13,8 +13,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.AttributeSet
 import android.view.View
+import kotlin.math.exp
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Full-screen compass dial.
@@ -22,6 +22,12 @@ import kotlin.math.roundToInt
  * It is a real magnetic compass: it reads the device orientation sensors while
  * the activity is resumed and releases them in onPause/onDetachedFromWindow.
  * It never touches location, FCM, networking, or the lookup path.
+ *
+ * Performance notes: the sensor listener is registered at the game rate
+ * (about 50 Hz) so the needle moves fluidly; smoothing is time-based, so it
+ * behaves the same on devices with different sensor rates; and onDraw reuses
+ * preallocated paths, rect and cached heading text so a frame allocates
+ * nothing on the heap.
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -31,6 +37,7 @@ class CompassView @JvmOverloads constructor(
 
     private val sensorManager =
         context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val dialInset = 2f * resources.displayMetrics.density
 
     private val rotationMatrix = FloatArray(9)
     private val orientation = FloatArray(3)
@@ -43,11 +50,15 @@ class CompassView @JvmOverloads constructor(
     private var listening = false
     private var sensorChecked = false
     private var sensorAvailable = false
+    private var lastAccelNs = 0L
+    private var lastMagNs = 0L
+    private var lastAzimuthNs = 0L
 
     /** Smoothed azimuth in degrees clockwise from north. */
     private var azimuth = 0f
     private var headingDeg = 0
     private var headingDir = "N"
+    private var headingText = "N · 0°"
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -59,6 +70,12 @@ class CompassView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.MONOSPACE
     }
+
+    // Reused every frame so onDraw does not allocate.
+    private val indexPath = Path()
+    private val northPath = Path()
+    private val southPath = Path()
+    private val pillRect = RectF()
 
     // ------------------------------------------------------------ lifecycle
 
@@ -91,28 +108,44 @@ class CompassView @JvmOverloads constructor(
             return
         }
         val rotation = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        if (rotation != null) {
-            manager.registerListener(this, rotation, SensorManager.SENSOR_DELAY_UI)
+        if (rotation != null && register(rotation)) {
             sensorAvailable = true
+            listening = true
         } else {
             val accel = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             val magnet = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-            if (accel != null && magnet != null) {
-                manager.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
-                manager.registerListener(this, magnet, SensorManager.SENSOR_DELAY_UI)
+            if (accel != null && magnet != null && register(accel) && register(magnet)) {
                 sensorAvailable = true
+                listening = true
             } else {
+                manager.unregisterListener(this)
                 sensorAvailable = false
+                listening = false
             }
         }
-        listening = sensorAvailable
         invalidate()
     }
 
+    /** Register at the smooth game rate, falling back to the UI rate if refused. */
+    private fun register(sensor: Sensor): Boolean {
+        val manager = sensorManager ?: return false
+        if (manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)) return true
+        return manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
     private fun stopListening() {
-        if (!listening) return
-        sensorManager?.unregisterListener(this)
-        listening = false
+        if (listening) {
+            sensorManager?.unregisterListener(this)
+            listening = false
+        }
+        // Drop stale filter state so the next resume snaps to the real heading
+        // instead of easing from an old one.
+        hasGravity = false
+        hasGeomagnetic = false
+        hasReading = false
+        lastAccelNs = 0L
+        lastMagNs = 0L
+        lastAzimuthNs = 0L
     }
 
     // -------------------------------------------------------------- sensors
@@ -122,56 +155,74 @@ class CompassView @JvmOverloads constructor(
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
                 SensorManager.getOrientation(rotationMatrix, orientation)
-                updateAzimuth(Math.toDegrees(orientation[0].toDouble()).toFloat())
+                updateAzimuth(Math.toDegrees(orientation[0].toDouble()).toFloat(), event.timestamp)
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 if (!hasGravity) {
                     System.arraycopy(event.values, 0, gravity, 0, 3)
                     hasGravity = true
+                    lastAccelNs = event.timestamp
                 } else {
-                    lowPass(event.values, gravity)
+                    val dt = dtMs(event.timestamp, lastAccelNs)
+                    lastAccelNs = event.timestamp
+                    lowPass(event.values, gravity, dt)
                 }
-                updateFromAccelMag()
+                updateFromAccelMag(event.timestamp)
             }
             Sensor.TYPE_MAGNETIC_FIELD -> {
                 if (!hasGeomagnetic) {
                     System.arraycopy(event.values, 0, geomagnetic, 0, 3)
                     hasGeomagnetic = true
+                    lastMagNs = event.timestamp
                 } else {
-                    lowPass(event.values, geomagnetic)
+                    val dt = dtMs(event.timestamp, lastMagNs)
+                    lastMagNs = event.timestamp
+                    lowPass(event.values, geomagnetic, dt)
                 }
-                updateFromAccelMag()
+                updateFromAccelMag(event.timestamp)
             }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
-    private fun lowPass(input: FloatArray, output: FloatArray) {
-        val alpha = 0.18f
+    /** Elapsed time between samples, clamped against clock jumps. */
+    private fun dtMs(nowNs: Long, lastNs: Long): Float =
+        ((nowNs - lastNs) / 1_000_000f).coerceIn(4f, 250f)
+
+    private fun lowPass(input: FloatArray, output: FloatArray, dtMs: Float) {
+        val alpha = 1f - exp(-dtMs / LOW_PASS_TAU_MS)
         for (i in 0..2) output[i] += alpha * (input[i] - output[i])
     }
 
-    private fun updateFromAccelMag() {
+    private fun updateFromAccelMag(timestampNs: Long) {
         if (!hasGravity || !hasGeomagnetic) return
         if (SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
             SensorManager.getOrientation(rotationMatrix, orientation)
-            updateAzimuth(Math.toDegrees(orientation[0].toDouble()).toFloat())
+            updateAzimuth(Math.toDegrees(orientation[0].toDouble()).toFloat(), timestampNs)
         }
     }
 
-    private fun updateAzimuth(degrees: Float) {
+    private fun updateAzimuth(degrees: Float, timestampNs: Long) {
         val target = ((degrees % 360f) + 360f) % 360f
         if (!hasReading) {
             azimuth = target
             hasReading = true
+            lastAzimuthNs = timestampNs
         } else {
+            val dt = dtMs(timestampNs, lastAzimuthNs)
+            lastAzimuthNs = timestampNs
+            // Time-based exponential smoothing: same feel at 15 Hz or 50 Hz.
+            val alpha = (1f - exp(-dt / AZIMUTH_TAU_MS)).coerceIn(0.05f, 1f)
             val delta = ((target - azimuth + 540f) % 360f) - 180f
-            azimuth = ((azimuth + delta * 0.28f) + 360f) % 360f
+            azimuth = ((azimuth + delta * alpha) + 360f) % 360f
         }
-        val rounded = ((azimuth.roundToInt() % 360) + 360) % 360
-        headingDeg = rounded
-        headingDir = directionFor(rounded)
+        val rounded = ((azimuth + 0.5f).toInt() % 360 + 360) % 360
+        if (rounded != headingDeg) {
+            headingDeg = rounded
+            headingDir = directionFor(rounded)
+            headingText = "$headingDir · $rounded°"
+        }
         invalidate()
     }
 
@@ -194,7 +245,7 @@ class CompassView @JvmOverloads constructor(
         val cy = height / 2f
         // Dial takes 36% of the shorter screen side (72% diameter), leaving
         // clear space around it in every orientation and on tablets.
-        val radius = min(width, height) * 0.36f - dp(2f)
+        val radius = min(width, height) * 0.36f - dialInset
         if (radius <= 0f) return
 
         // Everything scales with the dial radius, so it stays proportional in
@@ -217,14 +268,13 @@ class CompassView @JvmOverloads constructor(
         canvas.restore()
 
         // Fixed heading index at the top of the dial.
-        val index = Path().apply {
-            moveTo(cx, cy - radius + 1f * unit)
-            lineTo(cx - 7f * unit, cy - radius + 12f * unit)
-            lineTo(cx + 7f * unit, cy - radius + 12f * unit)
-            close()
-        }
+        indexPath.reset()
+        indexPath.moveTo(cx, cy - radius + 1f * unit)
+        indexPath.lineTo(cx - 7f * unit, cy - radius + 12f * unit)
+        indexPath.lineTo(cx + 7f * unit, cy - radius + 12f * unit)
+        indexPath.close()
         fill.color = ACCENT
-        canvas.drawPath(index, fill)
+        canvas.drawPath(indexPath, fill)
 
         drawHeadingPill(canvas, cx, cy, unit)
     }
@@ -258,14 +308,14 @@ class CompassView @JvmOverloads constructor(
     }
 
     private fun drawCardinals(canvas: Canvas, cx: Float, cy: Float, radius: Float, unit: Float) {
-        val labels = arrayOf(0f to "N", 90f to "E", 180f to "S", 270f to "W")
         label.textSize = 19f * unit
         val textRadius = radius - 47f * unit
-        for ((angle, text) in labels) {
+        val baseline = cy - textRadius + label.textSize * 0.36f
+        for (i in CARDINAL_ANGLES.indices) {
             canvas.save()
-            canvas.rotate(angle, cx, cy)
-            label.color = if (text == "N") NORTH else INK
-            canvas.drawText(text, cx, cy - textRadius + label.textSize * 0.36f, label)
+            canvas.rotate(CARDINAL_ANGLES[i], cx, cy)
+            label.color = if (i == 0) NORTH else INK
+            canvas.drawText(CARDINAL_LABELS[i], cx, baseline, label)
             canvas.restore()
         }
     }
@@ -275,57 +325,61 @@ class CompassView @JvmOverloads constructor(
         val waist = radius * 0.12f
         val halfWidth = radius * 0.078f
 
-        val north = Path().apply {
-            moveTo(cx, cy - tip)
-            lineTo(cx + halfWidth, cy)
-            lineTo(cx, cy - waist)
-            lineTo(cx - halfWidth, cy)
-            close()
-        }
+        northPath.reset()
+        northPath.moveTo(cx, cy - tip)
+        northPath.lineTo(cx + halfWidth, cy)
+        northPath.lineTo(cx, cy - waist)
+        northPath.lineTo(cx - halfWidth, cy)
+        northPath.close()
         fill.color = NORTH
-        canvas.drawPath(north, fill)
+        canvas.drawPath(northPath, fill)
 
-        val south = Path().apply {
-            moveTo(cx, cy + tip)
-            lineTo(cx + halfWidth, cy)
-            lineTo(cx, cy + waist)
-            lineTo(cx - halfWidth, cy)
-            close()
-        }
+        southPath.reset()
+        southPath.moveTo(cx, cy + tip)
+        southPath.lineTo(cx + halfWidth, cy)
+        southPath.lineTo(cx, cy + waist)
+        southPath.lineTo(cx - halfWidth, cy)
+        southPath.close()
         fill.color = SOUTH
-        canvas.drawPath(south, fill)
+        canvas.drawPath(southPath, fill)
     }
 
     private fun drawHeadingPill(canvas: Canvas, cx: Float, cy: Float, unit: Float) {
         if (!sensorChecked) return
         val pillWidth = 84f * unit
         val pillHeight = 27f * unit
-        val rect = RectF(
+        pillRect.set(
             cx - pillWidth / 2f,
             cy - pillHeight / 2f,
             cx + pillWidth / 2f,
             cy + pillHeight / 2f
         )
         fill.color = CARD
-        canvas.drawRoundRect(rect, pillHeight / 2f, pillHeight / 2f, fill)
+        canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, fill)
         stroke.color = ACCENT_DIM
         stroke.strokeWidth = 1.2f * unit
-        canvas.drawRoundRect(rect, pillHeight / 2f, pillHeight / 2f, stroke)
+        canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, stroke)
 
         headingPaint.textSize = 12f * unit
         val baseline = cy - (headingPaint.ascent() + headingPaint.descent()) / 2f
         if (sensorAvailable) {
             headingPaint.color = ACCENT
-            canvas.drawText("$headingDir · $headingDeg°", cx, baseline, headingPaint)
+            canvas.drawText(headingText, cx, baseline, headingPaint)
         } else {
             headingPaint.color = MUTED
-            canvas.drawText("NO SENSOR", cx, baseline, headingPaint)
+            canvas.drawText(NO_SENSOR_TEXT, cx, baseline, headingPaint)
         }
     }
 
-    private fun dp(value: Float): Float = value * resources.displayMetrics.density
-
     private companion object {
+        /** Smoothing time constants (milliseconds), independent of sensor rate. */
+        const val AZIMUTH_TAU_MS = 45f
+        const val LOW_PASS_TAU_MS = 90f
+
+        val CARDINAL_ANGLES = floatArrayOf(0f, 90f, 180f, 270f)
+        val CARDINAL_LABELS = arrayOf("N", "E", "S", "W")
+        const val NO_SENSOR_TEXT = "NO SENSOR"
+
         val FACE = Color.parseColor("#0A1728")
         val CARD = Color.parseColor("#0E1C2F")
         val BORDER = Color.parseColor("#1E3552")
