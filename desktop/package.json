@@ -1,0 +1,21 @@
+{
+  "name": "pocketfinder-desktop",
+  "productName": "PocketFinder",
+  "version": "1.0.0",
+  "description": "PocketFinder dashboard desktop app",
+  "private": true,
+  "main": "main.js",
+  "author": "PocketFinder",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:dashboard": "npm --prefix ../dashboard run build",
+    "stage": "node scripts/stage-renderer.mjs",
+    "prepare-app": "npm run build:dashboard && npm run stage",
+    "start": "npm run prepare-app && electron .",
+    "package:win": "npm run prepare-app && electron-packager . PocketFinder --platform=win32 --arch=x64 --out=release --overwrite --asar --icon=build/icon.ico --app-copyright=PocketFinder"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "34.5.8"
+  }
+}
