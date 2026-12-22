@@ -66,6 +66,11 @@ class Prefs(context: Context) {
         get() = sp.getLong(K_LAST_REG, 0L)
         set(v) = sp.edit().putLong(K_LAST_REG, v).apply()
 
+    /** Whether the one-time first-run location permission prompt has been shown. */
+    var locationPrompted: Boolean
+        get() = sp.getBoolean(K_LOC_PROMPTED, false)
+        set(v) = sp.edit().putBoolean(K_LOC_PROMPTED, v).apply()
+
     /**
      * Replay protection for signed commands: remembers request ids and nonces
      * until their expiry (+1 min). Returns false when already seen.
@@ -143,6 +148,7 @@ class Prefs(context: Context) {
         const val K_LAST_ERROR = "last_error"
         const val K_LAST_RESULT = "last_result"
         const val K_LAST_REG = "last_registration_ms"
+        const val K_LOC_PROMPTED = "location_prompted"
         const val K_SEEN = "seen_requests"
         const val K_PENDING = "pending_uploads"
     }

@@ -1,15 +1,15 @@
 # PocketFinder APK measurement
-Generated: 2026-12-22 11:16:04 +05:30 (local time)
+Generated: 2026-12-22 12:02:01 +05:30 (local time)
 APK: C:\Users\shyam\Desktop\PocketFinder\android\app\build\outputs\apk\release\app-release.apk
-Bytes: 390967
-SHA-256: 510aea234bfd96d23c48bf3d1c0cf196f07cb32b83c481c596975caa1ca3daba
+Bytes: 388259
+SHA-256: bf8c42063501ee4f2bb5bff12f51422fee06a6fc4c9bfe41ed94c7d8468cbf67
 
 ## apkanalyzer
-apk summary:     dev.pocketfinder	6	1.0.5
-apk file-size:   390967
-apk download-size:277578
+apk summary:     dev.pocketfinder	7	1.0.6
+apk file-size:   388259
+apk download-size:274347
 dex list:        classes.dex
-dex references:  classes.dex	3482
+dex references:  classes.dex	3446
 
 ## Signature (apksigner verify --print-certs)
 Signer #1 certificate DN: CN=PocketFinder, O=PocketFinder, C=IN
@@ -21,25 +21,25 @@ Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
 
 Category                   Files CompressedBytes UncompressedBytes
 --------                   ----- --------------- -----------------
-DEX                            1       221116.00         462628.00
-resources.arsc                 1       143548.00         143548.00
-res/* (compiled resources)    31         9553.00          16728.00
+DEX                            1       217540.00         455236.00
+resources.arsc                 1       143616.00         143616.00
+res/* (compiled resources)    32        10260.00          18184.00
 other                         16         3927.00           7849.00
-AndroidManifest.xml            1         2686.00          11612.00
+AndroidManifest.xml            1         2684.00          11612.00
 META-INF/*                     2          101.00            103.00
-TOTAL entries=52 compressed=380931 uncompressed=642468
+TOTAL entries=53 compressed=378128 uncompressed=636600
 
 Largest 10 entries:
 
-Name                              Comp    Raw
-----                              ----    ---
-classes.dex                     221116 462628
-resources.arsc                  143548 143548
-AndroidManifest.xml               2686  11612
-client_analytics.proto            1367   2982
-messaging_event.proto             1127   2381
-res/xN.xml                         785   2456
-res/ZI.png                         681    681
-res/Qr.xml                         656   1760
-res/a0.xml                         536   1228
-messaging_event_extension.proto    512    883
+Name                     Comp    Raw
+----                     ----    ---
+classes.dex            217540 455236
+resources.arsc         143616 143616
+AndroidManifest.xml      2684  11612
+client_analytics.proto   1367   2982
+messaging_event.proto    1127   2381
+res/xN.xml                785   2456
+res/CN.xml                706   1456
+res/ZI.png                681    681
+res/Qr.xml                656   1760
+res/a0.xml                536   1228

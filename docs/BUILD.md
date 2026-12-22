@@ -293,13 +293,15 @@ Build notes:
    the location path and stops in `onPause`.
    On a single-owner backend (the default) it is linked to the owner account in the same step —
    nothing to enter in the dashboard, just sign in and the phone appears under Devices.
-2. Approve location (**While using the app** first, then **Allow all the time** when offered —
-   required for lookups while the screen is off). Notifications are optional (Android 13+); the
-   app still runs its foreground service without them.
-3. If the backend has `AUTO_CLAIM_SINGLE_OWNER=false`, the app instead shows an 8-character
-   **claim code** (15-minute validity, reissued each time it registers while unclaimed). In the
-   dashboard: **Add device** → enter the code; the phone updates to *Owner: linked to your
-   account* on the next refresh/launch.
+2. Approve location (the one-time first-run prompt asks for precise/approximate location and,
+   on Android 13+, notifications). For lookups while the screen is off, open the top-right
+   settings button → Android's app settings → **Location → Allow all the time** (required).
+   Notifications are optional; the app still runs its foreground service without them.
+3. If the backend has `AUTO_CLAIM_SINGLE_OWNER=false`, the app still registers and stores the
+   8-character **claim code** (15-minute validity, reissued each time it registers while
+   unclaimed), but the minimal 1.0.6 screen no longer displays it. Manual claim mode therefore
+   needs the code read from the device's app-private prefs; the default single-owner auto-link
+   mode needs no code.
 4. Done. The app is now dormant — no service, no timers, no location listeners until **Find my
    phone** is pressed.
 

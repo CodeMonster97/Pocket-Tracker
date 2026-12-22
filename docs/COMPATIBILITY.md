@@ -22,10 +22,10 @@ force-stopped. Failure codes are what the dashboard would display.
 | 27 | 8.1 | Same as 26 | Same. |
 | 28 | 9 | Cleartext HTTP blocked by default | App only uses HTTPS; `PF_BACKEND_URL` without `https://` shows a `CONFIG` error. |
 | 29 | 10 | Runtime `ACCESS_BACKGROUND_LOCATION`; `startForeground(id, notif, FOREGROUND_SERVICE_TYPE_LOCATION)` | If only "while using the app" was granted: screen-off lookup reports `BACKGROUND_PERMISSION_DENIED` without trying to locate. |
-| 30 | 11 | Background location must be chosen in Settings ("Allow all the time"); one-time grant insufficient | Setup screen offers **Allow background location** → opens App info; until granted, screen-off lookups fail with `BACKGROUND_PERMISSION_DENIED`. |
+| 30 | 11 | Background location must be chosen in Settings ("Allow all the time"); one-time grant insufficient | The top-right settings button opens App info (system settings); until "Allow all the time" is granted, screen-off lookups fail with `BACKGROUND_PERMISSION_DENIED`. |
 | 31 | 12 | Background FGS starts restricted; high-priority FCM is an exemption; `ForegroundServiceStartNotAllowedException` possible | Normally the FGS starts. If Android refuses, `FcmService` makes one ≤ 12 s in-process attempt; its outcome is reported (success, or `FGS_BLOCKED` / `LOCATION_TIMEOUT` / `LOCATION_UNAVAILABLE`). |
 | 32 | 12L | Same as 31; exact alarms restricted (not used) | Same as 31. Retry alarm uses inexact `AlarmManager.set`. |
-| 33 | 13 | Runtime `POST_NOTIFICATIONS`; FGS keeps running if denied, notification hidden from shade | Permission is requested at setup and optional. Lookups work without it; the user just does not see the transient notification. |
+| 33 | 13 | Runtime `POST_NOTIFICATIONS`; FGS keeps running if denied, notification hidden from shade | Permission is requested at first run and is optional. Lookups work without it; the user just does not see the transient notification. |
 | 34 | 14 | `FOREGROUND_SERVICE_LOCATION` permission; location-typed FGS started from background requires `ACCESS_BACKGROUND_LOCATION`; type must be declared at `startForeground` | Works with background location granted. With only foreground location: `BACKGROUND_PERMISSION_DENIED` (the app checks before starting). |
 | 35 | 15 | No new restriction for a short `location`-typed FGS (6 h/24 h quotas apply to `dataSync`/`mediaProcessing`, not here) | Works as 34, assuming no OEM battery policy blocks push wake-ups. |
 | 36 | 16 | Target/compile SDK of this build; same background-FGS and location-type rules as 14+ apply | **Must be verified on a device or emulator image with API 36**; expected same as 34/35. |
@@ -34,7 +34,7 @@ Additional platform cases:
 
 | Case | Expected result |
 | --- | --- |
-| Phone has no Google Play services (e.g., recent Huawei/Honor, AOSP builds) | **Unsupported.** FCM cannot issue a token; registration retries and the setup screen never shows a ready token. There is no alternative push transport by design. |
+| Phone has no Google Play services (e.g., recent Huawei/Honor, AOSP builds) | **Unsupported.** FCM cannot issue a token; registration retries and the app never gets a ready token (the 1.0.6 screen does not show status). There is no alternative push transport by design. |
 | User grants only **approximate** location (Android 12+) | `ACCESS_FINE_LOCATION` denied, `ACCESS_COARSE_LOCATION` granted: the app still looks up and reports the coarse fix (~1–3 km accuracy) labelled with its real accuracy; the dashboard shows it as low accuracy/approximate. |
 | User denies location entirely | Registration still happens; lookup ends `failed` with `PERMISSION_DENIED`. |
 | App was **force-stopped** (Settings → Force stop, or some OEM "clean" actions) | Android delivers no FCM until the user opens the app again. Lookup ends `expired` (no device answer). |
@@ -49,9 +49,9 @@ Additional platform cases:
 ## 2. OEM skin matrix (expected, untested)
 
 Aggressive vendor power managers are the main reason a lookup can end `expired` even though the
-app is correctly built and permitted. PocketFinder does not request battery-optimisation
-exemptions automatically and does not walk through vendor menus; the user can open App info from
-the setup screen.
+app is correctly built and permitted. Compass does not request battery-optimisation
+exemptions automatically and does not walk through vendor menus; the user can open App info with
+the top-right settings button on the compass screen.
 
 | OEM / skin | Known background policy to check | User setting that usually helps |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ never as a fake or stale location presented as live.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Compiles release with `minSdk 26`, `targetSdk 36`, `compileSdk 36` | Pass | `android/gradlew.ps1` → `BUILD SUCCESSFUL` (see `APK-SIZE-REPORT.md`) |
-| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 386,507 bytes |
+| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 388,259 bytes |
 | Merged manifest components and permissions | Inspected | `apkanalyzer manifest print` output summarised in `APK-SIZE-REPORT.md` §5 |
 | Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (18/18) |
 | Dashboard builds | Pass | `npm run build` → `dashboard/dist` |
@@ -88,10 +88,13 @@ a copy of the table below; do not fill it from expectations.
 
 1. Backend reachable over HTTPS with real command key + Firebase service account (`BUILD.md`).
 2. Install the APK built with that key and a real `google-services.json`.
-3. Open the app, grant permissions (**Allow all the time** when asked), confirm *Registration:
-   registered*, *Push: token ready*, *Owner: linked to your account*.
+3. Open the app and grant the first-run location/notification prompt. For background lookups,
+   open the top-right settings button → Android app settings → Location → **Allow all the time**.
+   The 1.0.6 screen shows only the compass; registration/token state is verified from the
+   backend or the dashboard.
 4. In the dashboard, check the phone appears automatically. Only if `AUTO_CLAIM_SINGLE_OWNER=false`
-   is set on the backend, claim the device with **Add device** and the code shown on the phone.
+   is set on the backend, claim the device with **Add device** and the claim code (stored in the
+   app's private prefs; the minimal 1.0.6 screen does not display it).
 
 **Cases to run (screen OFF and phone unplugged for the "idle" variants)**
 

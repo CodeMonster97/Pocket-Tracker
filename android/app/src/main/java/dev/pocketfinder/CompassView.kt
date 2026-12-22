@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -13,12 +14,13 @@ import android.hardware.SensorManager
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * The dial shown on the main screen.
+ * Full-screen compass dial.
  *
  * It is a real magnetic compass: it reads the device orientation sensors while
- * the view is attached (screen visible) and releases them in onDetachedFromWindow.
+ * the activity is resumed and releases them in onPause/onDetachedFromWindow.
  * It never touches location, FCM, networking, or the lookup path.
  */
 class CompassView @JvmOverloads constructor(
@@ -26,9 +28,6 @@ class CompassView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr), SensorEventListener {
-
-    var onHeadingChanged: ((Float) -> Unit)? = null
-    var onSensorState: ((Boolean) -> Unit)? = null
 
     private val sensorManager =
         context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -42,16 +41,23 @@ class CompassView @JvmOverloads constructor(
     private var hasReading = false
     private var active = false
     private var listening = false
+    private var sensorChecked = false
     private var sensorAvailable = false
 
     /** Smoothed azimuth in degrees clockwise from north. */
     private var azimuth = 0f
+    private var headingDeg = 0
+    private var headingDir = "N"
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.MONOSPACE
     }
 
     // ------------------------------------------------------------ lifecycle
@@ -78,9 +84,10 @@ class CompassView @JvmOverloads constructor(
     private fun startListening() {
         if (listening || isInEditMode || !isAttachedToWindow) return
         val manager = sensorManager
+        sensorChecked = true
         if (manager == null) {
             sensorAvailable = false
-            onSensorState?.invoke(false)
+            invalidate()
             return
         }
         val rotation = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -99,7 +106,6 @@ class CompassView @JvmOverloads constructor(
             }
         }
         listening = sensorAvailable
-        onSensorState?.invoke(sensorAvailable)
         invalidate()
     }
 
@@ -163,8 +169,21 @@ class CompassView @JvmOverloads constructor(
             val delta = ((target - azimuth + 540f) % 360f) - 180f
             azimuth = ((azimuth + delta * 0.28f) + 360f) % 360f
         }
-        onHeadingChanged?.invoke(azimuth)
+        val rounded = ((azimuth.roundToInt() % 360) + 360) % 360
+        headingDeg = rounded
+        headingDir = directionFor(rounded)
         invalidate()
+    }
+
+    private fun directionFor(deg: Int): String = when {
+        deg >= 338 || deg < 23 -> "N"
+        deg < 68 -> "NE"
+        deg < 113 -> "E"
+        deg < 158 -> "SE"
+        deg < 203 -> "S"
+        deg < 248 -> "SW"
+        deg < 293 -> "W"
+        else -> "NW"
     }
 
     // ---------------------------------------------------------------- paint
@@ -174,42 +193,49 @@ class CompassView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = height / 2f
         val radius = min(width, height) / 2f - dp(6f)
+        if (radius <= 0f) return
+
+        // Everything scales with the dial radius, so it stays proportional in
+        // portrait, landscape, and on tablets. 160 units == the reference radius.
+        val unit = radius / 160f
 
         fill.color = FACE
         canvas.drawCircle(cx, cy, radius, fill)
 
         stroke.color = BORDER
-        stroke.strokeWidth = dp(1.2f)
+        stroke.strokeWidth = 1.4f * unit
         canvas.drawCircle(cx, cy, radius, stroke)
-        canvas.drawCircle(cx, cy, radius - dp(11f), stroke)
+        canvas.drawCircle(cx, cy, radius - 11f * unit, stroke)
 
         canvas.save()
         canvas.rotate(-azimuth, cx, cy)
-        drawTicks(canvas, cx, cy, radius)
-        drawCardinals(canvas, cx, cy, radius)
+        drawTicks(canvas, cx, cy, radius, unit)
+        drawCardinals(canvas, cx, cy, radius, unit)
         drawNeedle(canvas, cx, cy, radius)
         canvas.restore()
 
         // Fixed heading index at the top of the dial.
         val index = Path().apply {
-            moveTo(cx, cy - radius + dp(1f))
-            lineTo(cx - dp(7f), cy - radius + dp(13f))
-            lineTo(cx + dp(7f), cy - radius + dp(13f))
+            moveTo(cx, cy - radius + 1f * unit)
+            lineTo(cx - 7f * unit, cy - radius + 12f * unit)
+            lineTo(cx + 7f * unit, cy - radius + 12f * unit)
             close()
         }
         fill.color = ACCENT
         canvas.drawPath(index, fill)
+
+        drawHeadingPill(canvas, cx, cy, unit)
     }
 
-    private fun drawTicks(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        val outer = radius - dp(13f)
+    private fun drawTicks(canvas: Canvas, cx: Float, cy: Float, radius: Float, unit: Float) {
+        val outer = radius - 13f * unit
         for (i in 0 until 72) {
             val cardinal = i % 18 == 0
             val major = i % 6 == 0
             val length = when {
-                cardinal -> dp(12f)
-                major -> dp(7.5f)
-                else -> dp(4f)
+                cardinal -> 12f * unit
+                major -> 7.5f * unit
+                else -> 4f * unit
             }
             stroke.color = when {
                 i == 0 -> NORTH
@@ -218,9 +244,9 @@ class CompassView @JvmOverloads constructor(
                 else -> MINOR_TICK
             }
             stroke.strokeWidth = when {
-                cardinal -> dp(2.2f)
-                major -> dp(1.5f)
-                else -> dp(1f)
+                cardinal -> 2.2f * unit
+                major -> 1.5f * unit
+                else -> 1f * unit
             }
             canvas.save()
             canvas.rotate(i * 5f, cx, cy)
@@ -229,10 +255,10 @@ class CompassView @JvmOverloads constructor(
         }
     }
 
-    private fun drawCardinals(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+    private fun drawCardinals(canvas: Canvas, cx: Float, cy: Float, radius: Float, unit: Float) {
         val labels = arrayOf(0f to "N", 90f to "E", 180f to "S", 270f to "W")
-        label.textSize = dp(19f)
-        val textRadius = radius - dp(47f)
+        label.textSize = 19f * unit
+        val textRadius = radius - 47f * unit
         for ((angle, text) in labels) {
             canvas.save()
             canvas.rotate(angle, cx, cy)
@@ -244,7 +270,7 @@ class CompassView @JvmOverloads constructor(
 
     private fun drawNeedle(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         val tip = radius * 0.58f
-        val waist = radius * 0.105f
+        val waist = radius * 0.12f
         val halfWidth = radius * 0.078f
 
         val north = Path().apply {
@@ -266,22 +292,44 @@ class CompassView @JvmOverloads constructor(
         }
         fill.color = SOUTH
         canvas.drawPath(south, fill)
+    }
 
-        fill.color = FACE
-        canvas.drawCircle(cx, cy, dp(8f), fill)
-        stroke.color = ACCENT
-        stroke.strokeWidth = dp(2f)
-        canvas.drawCircle(cx, cy, dp(8f), stroke)
-        fill.color = ACCENT
-        canvas.drawCircle(cx, cy, dp(2.4f), fill)
+    private fun drawHeadingPill(canvas: Canvas, cx: Float, cy: Float, unit: Float) {
+        if (!sensorChecked) return
+        val pillWidth = 84f * unit
+        val pillHeight = 27f * unit
+        val rect = RectF(
+            cx - pillWidth / 2f,
+            cy - pillHeight / 2f,
+            cx + pillWidth / 2f,
+            cy + pillHeight / 2f
+        )
+        fill.color = CARD
+        canvas.drawRoundRect(rect, pillHeight / 2f, pillHeight / 2f, fill)
+        stroke.color = ACCENT_DIM
+        stroke.strokeWidth = 1.2f * unit
+        canvas.drawRoundRect(rect, pillHeight / 2f, pillHeight / 2f, stroke)
+
+        headingPaint.textSize = 12f * unit
+        val baseline = cy - (headingPaint.ascent() + headingPaint.descent()) / 2f
+        if (sensorAvailable) {
+            headingPaint.color = ACCENT
+            canvas.drawText("$headingDir · $headingDeg°", cx, baseline, headingPaint)
+        } else {
+            headingPaint.color = MUTED
+            canvas.drawText("NO SENSOR", cx, baseline, headingPaint)
+        }
     }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
     private companion object {
         val FACE = Color.parseColor("#0A1728")
+        val CARD = Color.parseColor("#0E1C2F")
         val BORDER = Color.parseColor("#1E3552")
+        val ACCENT_DIM = Color.parseColor("#2A5F5A")
         val INK = Color.parseColor("#EAF2FF")
+        val MUTED = Color.parseColor("#7F97B5")
         val ACCENT = Color.parseColor("#5EEAD4")
         val NORTH = Color.parseColor("#FF6B57")
         val SOUTH = Color.parseColor("#C7D6EA")

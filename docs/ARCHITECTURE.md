@@ -195,8 +195,8 @@ app/src/main/java/dev/pocketfinder/
   LocationSessionService.kt  foreground service, 30 s bounded acquisition, upload, stop
   LocationAcquirer.kt    FLP primary, LocationManager fallback, best-fix selection
   Reporter.kt            builds signed success/failure payloads
-  SetupActivity.kt       one screen, views built in code: compass UI, permissions, status, claim code, last request
-  CompassView.kt         magnetic compass dial (rotation vector / accel+mag, resumed UI only; never location)
+  SetupActivity.kt       full-screen compass activity: top-right settings button (opens Android app settings), first-run permission prompt, auto-registration; no status/claim/result UI
+  CompassView.kt         full-screen responsive magnetic compass dial (rotation vector / accel+mag, resumed UI only; never location)
 ```
 
 No XML layouts, no AndroidX UI libraries, no Material, no Compose, no OkHttp, no
@@ -204,11 +204,14 @@ coroutines, no WorkManager, no native libraries. (AndroidX `core`/`annotation`/`
 classes arrive transitively through `firebase-messaging` and `play-services-location`; they
 are not used for app UI.) R8 full mode + resource shrinking are on for release.
 
-The launcher label is **Compass**; the application id stays `dev.pocketfinder`. `CompassView`
-registers orientation sensors from `SetupActivity.onResume` and unregisters in `onPause`, so it
-reads motion sensors only while the screen is visible. It is independent of the lookup path:
-`LocationSessionService`, `LocationAcquirer`, `FcmService`, `Registrar` and `Reporter` do not
-reference it.
+The launcher label is **Compass**; the application id stays `dev.pocketfinder`. The app's whole UI
+is `CompassView` filling the screen, scaled from `min(width, height)` so the dial stays circular and
+proportional in portrait, landscape and on tablets; the only overlay is a 48 dp settings button in
+the top-right (offset by system-bar/cutout insets) that opens
+`Settings.ACTION_APPLICATION_DETAILS_SETTINGS` for the app. `CompassView` registers orientation
+sensors from `SetupActivity.onResume` and unregisters in `onPause`, so it reads motion sensors only
+while the screen is visible. It is independent of the lookup path: `LocationSessionService`,
+`LocationAcquirer`, `FcmService`, `Registrar` and `Reporter` do not reference it.
 
 ## 7. Configuration knobs
 

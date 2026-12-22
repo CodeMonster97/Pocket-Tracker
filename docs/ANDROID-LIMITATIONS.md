@@ -125,11 +125,11 @@ Aggressive OEM power managers can stop FCM wake-ups or kill the app before the f
 - **Samsung (One UI):** "Put unused apps to sleep" / "Deep sleeping apps" can suspend the app.
 - **Stock Android (Pixel, Motorola):** no extra configuration normally required.
 
-PocketFinder does **not** request battery-optimisation exemptions at install time and does
-not walk the user through OEM menus. What the app does offer is a button that opens Android's
-App info page (`Settings.ACTION_APPLICATION_DETAILS_SETTINGS`) for PocketFinder, from which the
-OEM's battery / background settings can be reached; the docs below say which toggle matters on
-common OEMs. The app never claims "always works".
+Compass does **not** request battery-optimisation exemptions at install time and does
+not walk the user through OEM menus. The single top-right settings button opens Android's
+App info page (`Settings.ACTION_APPLICATION_DETAILS_SETTINGS`) for Compass, from which
+permissions and the OEM's battery / background settings can be reached; the docs below say which
+toggle matters on common OEMs. The app never claims "always works".
 
 ## 6. Deliberate non-goals (they would break the dormancy requirement)
 
@@ -148,7 +148,7 @@ Firebase common/installations. Those libraries are already installed on virtuall
 Google-certified device, but they are still packaged in the APK. With R8 full mode, resource
 shrinking, no AndroidX UI, no Compose, no OkHttp, no coroutines and no native code, the
 pre-implementation expectation was a low single-digit MB release APK. The APK actually built for
-this repository measured **386,507 bytes (377.4 KiB)** — better than expected, but still far above
+this repository measured **388,259 bytes (379.2 KiB)** — better than expected, but still far above
 a 5–10 KB target. A 5–10 KB APK is not achievable while using FCM; the honest target is "smallest
 practical", and the measured numbers are in `APK-SIZE-REPORT.md` (produced by
 `scripts/measure-apk.ps1`, never estimated by hand).
