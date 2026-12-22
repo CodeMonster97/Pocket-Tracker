@@ -1,10 +1,11 @@
 # PocketFinder — Build & Run Guide
 
-Three parts, in dependency order:
+Parts, in dependency order:
 
 1. **Backend** (Node.js + PostgreSQL + Firebase Admin) — issues JWTs, signs FCM commands, stores locations.
-2. **Android agent** (Kotlin, minSdk 26 / target 36) — built with Gradle; must be built *after* the backend key exists.
+2. **Android agent** (Kotlin, minSdk 26 / target 36) — the **Compass** phone app; built with Gradle; must be built *after* the backend key exists.
 3. **Dashboard** (React + Vite + Google Maps) — static site served by the backend or separately.
+4. **PocketFinder Owner app** (Kotlin, `android/owner`, minSdk 26 / target 36) — optional native Android owner dashboard using the same API; built from the same Gradle project.
 
 Commands below are shown for Windows PowerShell (`pwsh`); Linux/macOS equivalents are the same
 except where noted.
@@ -32,9 +33,12 @@ pwsh -File scripts/bootstrap-toolchain.ps1
 #      PF_COMMAND_PUBKEY_B64=<public key printed by keygen>
 #    and replace android/app/google-services.json with your Firebase file (docs/FIREBASE-SETUP.md)
 
-# 4. Build release APK (runs `gradle wrapper` then `gradle assembleRelease` with the bootstrapped toolchain)
+# 4. Build release APK (runs `gradle wrapper` then `gradle :app:assembleRelease` with the bootstrapped toolchain)
 pwsh -File android/gradlew.ps1
 # -> android/app/build/outputs/apk/release/app-release.apk
+# Optional owner dashboard app (same backend URL + signing config):
+pwsh -File android/gradlew.ps1 -Module owner
+# -> android/owner/build/outputs/apk/release/owner-release.apk
 
 # 5. Dashboard
 cd dashboard
@@ -271,7 +275,8 @@ adb install -r android\app\build\outputs\apk\release\app-release.apk
 ```
 
 `android/gradlew.ps1` runs `gradle wrapper --gradle-version 8.13` and then
-`gradle assembleRelease` using `%LOCALAPPDATA%\Temp\opencode\toolchain\gradle-8.13\bin\gradle.bat`.
+`gradle :app:assembleRelease` (or `:owner:assembleRelease` with `-Module owner`) using
+`%LOCALAPPDATA%\Temp\opencode\toolchain\gradle-8.13\bin\gradle.bat`.
 The standard wrapper files (`gradlew`, `gradlew.bat`, `gradle/wrapper/*`) are also committed and
 download Gradle 8.13 themselves if you have internet access.
 
@@ -347,6 +352,51 @@ Notes:
 
 ---
 
+## 3b. PocketFinder Owner app (`android/owner`)
+
+The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
+label `PocketFinder`, version 1.0.0. It is a dark, map-first owner dashboard that mirrors the web
+dashboard against the same backend (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`,
+`/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`, `/healthz`).
+
+- **UI:** platform framework Views only (no Compose, no AndroidX UI); map via osmdroid 6.1.20 with
+  CARTO dark tiles (`https://a/b/c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png`, attribution
+  © OpenStreetMap contributors © CARTO). No Google Maps API key is required. It is styled as a dark
+  map-first finder app with an auth screen (Sign in / Create account tabs, optional registration
+  secret), floating device pill, bottom panel (no device / ready / locating with elapsed time /
+  result / failure), recenter button, and bottom sheets for device picker, manual claim code and
+  settings (account, refresh, backend health, add device, sign out).
+- **Configuration:** `PF_BACKEND_URL` (same Gradle property as Compass; default
+  `https://pocket-tracker-yk2f.onrender.com`) is baked into `BuildConfig.OWNER_BACKEND_URL`. HTTPS
+  is required and cleartext traffic is disabled. `android/keystore.properties` is reused when
+  present; otherwise the release build falls back to the debug key. `google-services.json` is not
+  used by this module.
+- **Session:** the JWT and email are kept in app-private `SharedPreferences("owner_session")`
+  (no password stored). A 401 clears the session and returns to the sign-in screen.
+- **Behaviour:** after sign-in it lists devices; selecting a device shows its latest stored
+  location (if any) with a Fresh/Cached tag based on `captured_at`/`is_cached`, accuracy, age,
+  battery, provider and coordinates. **Find my phone** starts a lookup and polls `/location` every
+  1 s only while the request is `pending`, retrying transient network/5xx errors up to 10 times,
+  and stops on completion/failure/expiry. Old coordinates are hidden while a lookup is waiting or
+  after a failure; cached or older-request positions are clearly labelled as such. Manual claim
+  codes use the same 8-character format (`A-HJ-NP-Z2-9`).
+- **Build:**
+  ```powershell
+  pwsh -File android\gradlew.ps1 -Module owner
+  # or: cd android; .\gradlew.bat :owner:assembleRelease
+  adb install -r android\owner\build\outputs\apk\release\owner-release.apk
+  ```
+  Output: `android\owner\build\outputs\apk\release\owner-release.apk`. R8 minification and resource
+  shrinking are enabled. Measured release APK: **374,268 bytes** (download estimate 358,945 bytes),
+  SHA-256 `af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb`; transcript in
+  `docs/evidence/owner-apk-measurement.txt`.
+- **Not verified:** the owner app has not been run on a physical device or emulator (none was
+  available during this build), so its screens, map tiles, keyboard/inset behaviour, auth flow,
+  claim flow and polling flow are compile- and review-verified only. No FinderHub screenshots were
+  supplied; the design is inspired by finder-app conventions, not copied from FinderHub assets.
+
+---
+
 ## 4. End-to-end smoke test
 
 1. Backend reachable over HTTPS with real command key + Firebase service account.
@@ -360,6 +410,10 @@ Notes:
    ~5–30 s (or an explained error code such as `LOCATION_TIMEOUT`, `BACKGROUND_PERMISSION_DENIED`,
    `FGS_BLOCKED`, `REQUEST_EXPIRED`).
 6. Press **Find my phone** again — it should work; the phone stays dormant in between.
+
+7. (Optional owner app) Install `owner-release.apk`, sign in with the same owner account, tap
+   **Find my phone**, and confirm the marker/accuracy circle and fresh-timestamp result appear;
+   check **Add device with code** and **Sign out** in Settings.
 
 If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
 `COMPATIBILITY.md`.

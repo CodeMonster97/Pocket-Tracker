@@ -138,3 +138,30 @@ pwsh -File scripts/measure-apk.ps1 -OutFile docs/evidence/apk-measurement.txt
 `scripts/measure-apk.ps1` uses `apkanalyzer.bat` and `apksigner.bat` from
 `%ANDROID_HOME%` (or `%LOCALAPPDATA%\Temp\opencode\toolchain\sdk` created by
 `scripts/bootstrap-toolchain.ps1`).
+
+## 8. PocketFinder Owner app (separate APK, measured)
+
+The optional owner dashboard app (`android/owner`) is a **separate** application (`dev.pocketfinder.owner`,
+label `PocketFinder`) and is not part of the Compass agent numbers above. Full transcript:
+[`docs/evidence/owner-apk-measurement.txt`](evidence/owner-apk-measurement.txt).
+
+| Metric | Value |
+| --- | --- |
+| Artifact | `dist/PocketFinder-Owner-1.0.0.apk` (copy of `android/owner/build/outputs/apk/release/owner-release.apk`) |
+| Version | `versionCode 1`, `versionName 1.0.0` |
+| SDK | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
+| Dependency | `osmdroid-android:6.1.20` (platform Views only; no AndroidX UI/Compose/OkHttp/coroutines) |
+| Backend URL | `BuildConfig.OWNER_BACKEND_URL = https://pocket-tracker-yk2f.onrender.com` |
+| Signing | Same release key/certificate as Compass (`CN=PocketFinder`, SHA-256 `418554bd…`); v2 verified |
+| APK file size | **374,268 bytes (365.5 KiB)** |
+| Estimated download size | **358,945 bytes (350.5 KiB)** |
+| DEX | 1 (`classes.dex`), 517,488 B uncompressed / 229,936 B stored, 4,322 references |
+| ZIP entries / payloads | 70 entries, 363,146 B compressed / 660,829 B uncompressed |
+| Native libraries / assets | none |
+| SHA-256 | `af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb` |
+
+Breakdown: DEX 229,936 B (61.5%), `res/*` 122,506 B (32.7%, almost entirely osmdroid's bundled
+drawables), `resources.arsc` 9,060 B (2.4%), `AndroidManifest.xml` 1,260 B (0.3%), `other` 283 B,
+`META-INF/*` 101 B. The merged manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`
+permissions plus osmdroid's optional (`required="false"`) feature declarations. The app was not
+run on a device/emulator; this section measures the built artifact only.

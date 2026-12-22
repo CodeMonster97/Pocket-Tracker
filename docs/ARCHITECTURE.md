@@ -1,9 +1,10 @@
 # PocketFinder — Architecture
 
-PocketFinder is a three-part system: a minimal Android agent that sleeps until asked, a
-Node/Express backend that owns policy and crypto, and a React dashboard that the owner uses
-to ask. This document is the contract between the three; the Android platform constraints
-behind it are in `ANDROID-LIMITATIONS.md`.
+PocketFinder is a system with three core parts: a minimal Android agent (**Compass**) that sleeps
+until asked, a Node/Express backend that owns policy and crypto, and a React dashboard (plus an
+optional native Android **PocketFinder Owner** app) that the owner uses to ask. This document is the
+contract between them; the Android platform constraints behind the agent are in
+`ANDROID-LIMITATIONS.md`.
 
 ```
 ┌──────────────────┐   HTTPS (JWT)    ┌──────────────────────┐   HTTPS (device ECDSA)   ┌────────────────────┐
@@ -19,7 +20,7 @@ behind it are in `ANDROID-LIMITATIONS.md`.
 
 | Actor | Holds | Can do |
 | --- | --- | --- |
-| Owner (browser) | account password → short-lived JWT | list own devices, claim a device, request a lookup, read latest location |
+| Owner (browser or owner app) | account password → short-lived JWT | list own devices, claim a device, request a lookup, read latest location |
 | Backend | DB, FCM service account, **command-signing private key** | sign commands, deliver pushes, verify device signatures, enforce ownership/expiry/rate limits |
 | Android agent | **non-exportable EC P-256 private key in Android Keystore** | verify signed commands, produce signed responses; cannot request lookups |
 | Firebase | routing only | deliver opaque payloads |
@@ -140,9 +141,9 @@ pending request already exists (`REQUEST_IN_PROGRESS`) → insert `location_requ
 `ttl: 60 s`, data-only, `collapse_key` = request id → return
 `{request_id, expires_at, delivery}`. While a request is `pending`, another find for the
 same device is refused with 429 `REQUEST_IN_PROGRESS` (per-device limiter default
-6/min). The dashboard polls `/location` every 1 s **only while the lookup it started is
-`pending`**, and stops as soon as the request is `completed`, `failed` or `expired`
-(bounded at `expires_at` + the 120 s grace + margin). That polling lives in the browser,
+6/min). The dashboard (web or owner app) polls `/location` every 1 s **only while the lookup it
+started is `pending`**, and stops as soon as the request is `completed`, `failed` or `expired`
+(bounded at `expires_at` + the 120 s grace + margin). That polling lives in the owner client,
 never on the phone.
 
 **Response flow.** Verify device signature → request exists, belongs to this device, is
@@ -221,6 +222,40 @@ theme (`AppTheme`, `res/values/styles.xml`) uses `#07101D` as window background 
 flash at launch. It is independent of the lookup path: `LocationSessionService`,
 `LocationAcquirer`, `FcmService`, `Registrar` and `Reporter` do not reference it.
 
+### Owner app module (`android/owner`, package `dev.pocketfinder.owner`)
+
+A second, independent Android application — **PocketFinder Owner** (label `PocketFinder`) — is an
+optional owner-side client. It does not share the agent's process, keys, FCM registration or
+location code, and no owner credentials are placed in the agent APK.
+
+```
+owner/src/main/java/dev/pocketfinder/owner/
+  OwnerActivity.kt   single-activity UI: auth screen + map-first dashboard, bottom panel,
+                     device/add/settings sheets, lifecycle hooks, back handling
+  Net.kt             ApiClient on one background thread (HttpURLConnection + JSONObject, HTTPS
+                     only), models for devices / requests / locations
+  Theme.kt           dark palette, rounded/ripple helpers, GlowBackgroundView, PulseView,
+                     brandBadge, avatarView, MaxHeightScrollView
+  Errors.kt          error-code → human explanation map, ISO time/age formatting, 1 Hz Ticker
+```
+
+- **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) plus
+  osmdroid 6.1.20 (`MapView`, `Marker`, `Polygon`) for the map with CARTO dark raster tiles.
+  `usesCleartextTraffic="false"` and an `https://` URL check in `ApiClient` enforce HTTPS.
+- **State:** `DeviceView` (device + latest request + latest location) mirrors
+  `GET /api/devices/:id/location`. Marker and accuracy circle are drawn only when the latest
+  request is `completed` and a location exists, and are hidden while a lookup is pending/failed.
+  Freshness is recomputed from `captured_at` and `is_cached`; cached positions or positions from an
+  older request are explicitly labelled. No location is fabricated or carried over as live.
+- **Polling:** only while a find request is `pending`, every 1 s with up to 10 transient
+  network/5xx retries, generation-guarded against stale responses; stops on final status, 401
+  (session expired), or at `expires_at` + grace + margin (then reloads authoritative state).
+- **Session:** JWT + email in app-private `SharedPreferences("owner_session")`; a 401 clears it and
+  shows the sign-in screen. Passwords are never stored.
+- **Configuration:** `PF_BACKEND_URL` → `BuildConfig.OWNER_BACKEND_URL` (default
+  `https://pocket-tracker-yk2f.onrender.com`); release signing reuses `android/keystore.properties`
+  when present. It does not use `google-services.json` or `PF_COMMAND_PUBKEY_B64`.
+
 ## 7. Configuration knobs
 
 Android (`gradle.properties` → `BuildConfig`): `PF_BACKEND_URL`, `PF_COMMAND_PUBKEY_B64`,
@@ -238,6 +273,10 @@ Backend (`.env`, see `backend/.env.example`): `PORT`, `TRUST_PROXY`, `DATABASE_U
 
 Dashboard (`dashboard/.env`): `VITE_GOOGLE_MAPS_API_KEY` (optional; without it the
 dashboard shows coordinates and map links instead of an embedded map).
+
+Owner app (`android/owner/build.gradle.kts` → `BuildConfig`): `PF_BACKEND_URL` (default
+`https://pocket-tracker-yk2f.onrender.com`, must be HTTPS). Map tiles come from CARTO's public
+dark basemap (`*.basemaps.cartocdn.com`), so no map API key is configured.
 
 ## 8. Error codes (shared vocabulary)
 

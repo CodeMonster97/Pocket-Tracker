@@ -1,0 +1,45 @@
+# PocketFinder APK measurement
+Generated: 2026-12-22 13:23:38 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.0.apk
+Bytes: 374268
+SHA-256: af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb
+
+## apkanalyzer
+apk summary:     dev.pocketfinder.owner	1	1.0.0
+apk file-size:   374268
+apk download-size:358945
+dex list:        classes.dex
+dex references:  classes.dex	4322
+
+## Signature (apksigner verify --print-certs)
+Signer #1 certificate DN: CN=PocketFinder, O=PocketFinder, C=IN
+Signer #1 certificate SHA-256 digest: 418554bd174de2a1b533962c9583aab93e83b2530966732ce69f7c6b4f67006b
+Signer #1 certificate SHA-1 digest: 6637dee83de0528cdf1bfdfa90b5d01ddabf5761
+Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
+
+## Entry breakdown (ZIP compressed / uncompressed bytes)
+
+Category                   Files CompressedBytes UncompressedBytes
+--------                   ----- --------------- -----------------
+DEX                            1       229936.00         517488.00
+res/* (compiled resources)    64       122506.00         129745.00
+resources.arsc                 1         9060.00           9060.00
+AndroidManifest.xml            1         1260.00           3808.00
+other                          1          283.00            625.00
+META-INF/*                     2          101.00            103.00
+TOTAL entries=70 compressed=363146 uncompressed=660829
+
+Largest 10 entries:
+
+Name             Comp    Raw
+----             ----    ---
+classes.dex    229936 517488
+res/zP.png      17918  17918
+res/Mr.png      11862  11862
+res/RT.png      11607  11607
+resources.arsc   9060   9060
+res/R2.png       7614   7614
+res/qF.png       6537   6537
+res/51.png       4693   4693
+res/7e.png       4665   4665
+res/wf.png       4257   4257

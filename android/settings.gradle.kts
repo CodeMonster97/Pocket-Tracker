@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PocketFinder"
 include(":app")
+include(":owner")

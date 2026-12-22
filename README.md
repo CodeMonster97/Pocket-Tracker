@@ -9,6 +9,13 @@ back to sleep.
 > **Android app name:** the phone app is branded **Compass** (launcher label, icon, notification
 > and in-app screen). Its application id stays `dev.pocketfinder` so it installs as an in-place
 > update over earlier builds. The backend and web dashboard keep the PocketFinder name.
+>
+> **Owner mobile app:** `android/owner` is a separate Android app, **PocketFinder Owner**
+> (`dev.pocketfinder.owner`, label `PocketFinder`). It is a dark, map-first owner dashboard for
+> Android that signs in to the same owner API (sign in / create account, device list, find phone,
+> location result, manual add device with claim code, settings and sign out). It uses the
+> open-source osmdroid map library with CARTO dark tiles, so it needs no Google Maps API key, and
+> does not replace or modify the Compass agent.
 
 ```
 React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTPS/ECDSA── Android agent
@@ -18,10 +25,11 @@ React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTP
 ## Repository layout
 
 ```
-android/                 Kotlin app (minSdk 26, target/compile 36), Gradle 8.13 / AGP 8.13.2
-  app/src/main/java/dev/pocketfinder/   agent source (no AndroidX UI, no OkHttp, no coroutines)
+android/                 Kotlin apps (minSdk 26, target/compile 36), Gradle 8.13 / AGP 8.13.2
+  app/src/main/java/dev/pocketfinder/   Compass agent source (no AndroidX UI, no OkHttp, no coroutines)
   app/src/main/java/dev/pocketfinder/CompassView.kt  magnetic compass dial (motion sensors, UI only)
-  gradlew.ps1              release build using bootstrapped toolchain (or ANDROID_HOME)
+  owner/src/main/java/dev/pocketfinder/owner/  PocketFinder Owner dashboard app (platform Views + osmdroid)
+  gradlew.ps1              release build using bootstrapped toolchain (or ANDROID_HOME); -Module app|owner
 backend/                 Node.js ESM backend
   src/                     Express app, config, crypto, routes, middleware, FCM wrapper
   migrations/001_init.sql  PostgreSQL schema
@@ -81,6 +89,10 @@ npm run package:win                # desktop/release/PocketFinder-win32-x64/Pock
 pwsh -File ..\scripts\bootstrap-toolchain.ps1   # first time only: JDK 21 + Android SDK 36 + Gradle 8.13
 pwsh -File ..\android\gradlew.ps1
 adb install -r ..\android\app\build\outputs\apk\release\app-release.apk
+
+# 4. Owner app (optional; uses the same backend URL and release signing config)
+pwsh -File ..\android\gradlew.ps1 -Module owner
+adb install -r ..\android\owner\build\outputs\apk\release\owner-release.apk
 ```
 
 Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md`](docs/BUILD.md).
@@ -154,12 +166,28 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   [`docs/DESKTOP.md`](docs/DESKTOP.md) for the design and what was not verified (code signing,
   installer, other machines).
 
+- Owner app release APK builds successfully and measures **374,268 bytes (365.5 KiB)**; download
+  estimate **358,945 bytes**; one `classes.dex`, no native libraries; release-signed with the same
+  certificate (`418554bd…`) and v2 signature verified. The packaged
+  `dist/PocketFinder-Owner-1.0.0.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
+  versionCode 1, versionName 1.0.0, SHA-256
+  `af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb`) embeds
+  `https://pocket-tracker-yk2f.onrender.com` as its backend URL. Measurement transcript:
+  [`docs/evidence/owner-apk-measurement.txt`](docs/evidence/owner-apk-measurement.txt). The owner
+  app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines —
+  plain `HttpURLConnection` + `JSONObject`) plus osmdroid 6.1.20 for the dark CARTO map; the
+  web-dashboard behaviours are mirrored in the app (auth tabs, device picker, find + poll only
+  while pending with transient retries, fresh/cached accuracy-first result display, manual claim
+  code sheet, settings with backend health check and sign out). No FinderHub screenshots were
+  provided, so the UI follows general dark finder-app conventions rather than a pixel copy.
+
 **NOT verified here — requires your hardware/accounts:**
 
 - No physical Android device or emulator was available: **no on-device testing** of Keystore key
   generation, runtime interop with the backend, FCM delivery while asleep, location acquisition
-  time, battery drain, memory, or OEM battery behaviour. Compatibility and device-benchmark
-  documents state expectations and provide reproducible procedures
+  time, battery drain, memory, OEM battery behaviour, or the PocketFinder Owner app's screens,
+  map tile loading, auth/session flow, claim-code flow and find/poll flow. Compatibility and
+  device-benchmark documents state expectations and provide reproducible procedures
   ([`COMPATIBILITY.md`](docs/COMPATIBILITY.md), [`BENCHMARKING.md`](docs/BENCHMARKING.md)).
 - Real Firebase Cloud Messaging has not been exercised end-to-end on a device (no phone or
   emulator was available). The packaged APK embeds the real Firebase config and backend URL, but
@@ -182,6 +210,11 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   exemptions on its own.
 - **No Google Play services → no push.** Devices without GMS (recent Huawei/Honor, AOSP) cannot use
   FCM; there is no alternate push transport by design.
+- **Owner app map tiles are third-party.** The owner app draws its basemap from CARTO dark tiles
+  (`*.basemaps.cartocdn.com`, data © OpenStreetMap contributors © CARTO) and needs internet for
+  them; tile requests go to that tile provider. Coordinates, accuracy, age and **Open in Maps**
+  remain available even if tiles cannot load. The owner app is larger than Compass only because of
+  osmdroid and no longer targets the tiny-APK goal of the agent.
 - **No app-level device delete/revoke UI.** A device that is reinstalled with a new installation id
   leaves its old entry until removed directly in the database.
 - The merged manifest contains Firebase/Play-Services library components (including a datatransport
