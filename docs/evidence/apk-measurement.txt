@@ -1,15 +1,15 @@
 # PocketFinder APK measurement
-Generated: 2026-12-22 00:25:27 +05:30 (local time)
-APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-1.0.4.apk
-Bytes: 386507
-SHA-256: 966fc3bb55b8d17c886d150a388b16473aaba8d46d3cc141297765b159cc6946
+Generated: 2026-12-22 11:16:04 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\android\app\build\outputs\apk\release\app-release.apk
+Bytes: 390967
+SHA-256: 510aea234bfd96d23c48bf3d1c0cf196f07cb32b83c481c596975caa1ca3daba
 
 ## apkanalyzer
-apk summary:     dev.pocketfinder	5	1.0.4
-apk file-size:   386507
-apk download-size:272695
+apk summary:     dev.pocketfinder	6	1.0.5
+apk file-size:   390967
+apk download-size:277578
 dex list:        classes.dex
-dex references:  classes.dex	3397
+dex references:  classes.dex	3482
 
 ## Signature (apksigner verify --print-certs)
 Signer #1 certificate DN: CN=PocketFinder, O=PocketFinder, C=IN
@@ -21,25 +21,25 @@ Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
 
 Category                   Files CompressedBytes UncompressedBytes
 --------                   ----- --------------- -----------------
-DEX                            1       216960.00         453644.00
-resources.arsc                 1       143552.00         143552.00
-res/* (compiled resources)    31         9249.00          15604.00
+DEX                            1       221116.00         462628.00
+resources.arsc                 1       143548.00         143548.00
+res/* (compiled resources)    31         9553.00          16728.00
 other                         16         3927.00           7849.00
-AndroidManifest.xml            1         2685.00          11612.00
+AndroidManifest.xml            1         2686.00          11612.00
 META-INF/*                     2          101.00            103.00
-TOTAL entries=52 compressed=376474 uncompressed=632364
+TOTAL entries=52 compressed=380931 uncompressed=642468
 
 Largest 10 entries:
 
 Name                              Comp    Raw
 ----                              ----    ---
-classes.dex                     216960 453644
-resources.arsc                  143552 143552
-AndroidManifest.xml               2685  11612
+classes.dex                     221116 462628
+resources.arsc                  143548 143548
+AndroidManifest.xml               2686  11612
 client_analytics.proto            1367   2982
 messaging_event.proto             1127   2381
 res/xN.xml                         785   2456
 res/ZI.png                         681    681
+res/Qr.xml                         656   1760
 res/a0.xml                         536   1228
 messaging_event_extension.proto    512    883
-res/iQ.png                         489    489

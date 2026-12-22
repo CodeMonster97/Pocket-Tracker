@@ -9,7 +9,7 @@ repository. No figure here is an estimate or a guess. Command transcript:
 
 | Item | Value |
 | --- | --- |
-| Artifact | `dist/PocketFinder-1.0.4.apk` (copy of `android/app/build/outputs/apk/release/app-release.apk`) |
+| Artifact | `dist/Compass-1.0.5.apk` (copy of `android/app/build/outputs/apk/release/app-release.apk`) |
 | Built by | `android/gradlew.ps1` → Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, JDK 21 (bootstrapped toolchain) |
 | Variant | `release`: `isMinifyEnabled = true` (R8), `isShrinkResources = true`, `isDebuggable = false` |
 | SDK | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
@@ -18,21 +18,21 @@ repository. No figure here is an estimate or a guess. Command transcript:
 | Backend URL | `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com` (baked into `BuildConfig`, present in `classes.dex`) |
 | Command public key | Generated for this build (`PF_COMMAND_PUBKEY_B64` in `android/gradle.properties`); matching private key is `backend/keys/command-signing-key.pem` |
 | Signing | **release key** generated for this project (`CN=PocketFinder, O=PocketFinder, C=IN`, `keystore/pocketfinder-release.jks` + `android/keystore.properties`, both gitignored). Certificate SHA-256 `418554bd174de2a1b533962c9583aab93e83b2530966732ce69f7c6b4f67006b`. `apksigner verify` reports v2 scheme verified (`v1`, `v3`, `v3.1`, `v4` false). |
-| Version | `versionCode 5`, `versionName 1.0.4` (auto-link build: registers as soon as the app opens, before permission; accuracy-first acquisition kept) |
-| APK SHA-256 | `966fc3bb55b8d17c886d150a388b16473aaba8d46d3cc141297765b159cc6946` |
-| Measurement date | 2026-12-22 (seventh build, signed with the release key, real Firebase config + Render backend URL; earlier builds: 386,219 B debug placeholder, 386,411 B release placeholder, 386,427 B real-config v1.0.0, 386,415 B v1.0.1 upload fix, 386,559 B v1.0.2 fast-finish tiers, 386,419 B v1.0.3 accuracy-first) |
+| Version | `versionCode 6`, `versionName 1.0.5` (Compass UI build: new launcher label/icon, magnetic compass dial, dark single-screen UI; location, FCM and registration code unchanged) |
+| APK SHA-256 | `510aea234bfd96d23c48bf3d1c0cf196f07cb32b83c481c596975caa1ca3daba` |
+| Measurement date | 2026-12-22 (eighth build, signed with the release key, real Firebase config + Render backend URL; earlier builds: 386,219 B debug placeholder, 386,411 B release placeholder, 386,427 B real-config v1.0.0, 386,415 B v1.0.1 upload fix, 386,559 B v1.0.2 fast-finish tiers, 386,419 B v1.0.3 accuracy-first, 386,507 B v1.0.4 auto-link) |
 
 ## 2. Headline numbers (measured)
 
 | Metric | Bytes | Human |
 | --- | --- | --- |
-| APK file size (`apkanalyzer apk file-size`, file length) | **386,507** | **377.4 KiB (0.37 MiB)** |
-| Estimated download size over the wire (`apkanalyzer apk download-size`) | **272,695** | **266.3 KiB** |
-| Sum of ZIP entry compressed sizes | 376,474 | 367.7 KiB |
-| Sum of ZIP entry uncompressed sizes | 632,364 | 617.5 KiB |
+| APK file size (`apkanalyzer apk file-size`, file length) | **390,967** | **381.8 KiB (0.37 MiB)** |
+| Estimated download size over the wire (`apkanalyzer apk download-size`) | **277,578** | **271.1 KiB** |
+| Sum of ZIP entry compressed sizes | 380,931 | 372.0 KiB |
+| Sum of ZIP entry uncompressed sizes | 642,468 | 627.4 KiB |
 | ZIP entries | 52 | — |
-| DEX files (`apkanalyzer dex list`) | 1 (`classes.dex`) | 453,644 B uncompressed / 216,960 B stored |
-| DEX references (`apkanalyzer dex references`) | 3,397 | `classes.dex	3397` |
+| DEX files (`apkanalyzer dex list`) | 1 (`classes.dex`) | 462,628 B uncompressed / 221,116 B stored |
+| DEX references (`apkanalyzer dex references`) | 3,482 | `classes.dex	3482` |
 | Native libraries (`lib/`) | none | 0 B |
 | Assets (`assets/`) | none | 0 B |
 
@@ -43,27 +43,29 @@ repository. No figure here is an estimate or a guess. Command transcript:
 
 | Category | Files | Compressed (B) | Uncompressed (B) | Share of APK |
 | --- | ---: | ---: | ---: | ---: |
-| `classes.dex` | 1 | 216,960 | 453,644 | 56.1% |
-| `resources.arsc` (stored uncompressed) | 1 | 143,552 | 143,552 | 37.1% |
-| `res/*` (compiled resources, mostly library drawables/xml) | 31 | 9,249 | 15,604 | 2.4% |
+| `classes.dex` | 1 | 221,116 | 462,628 | 56.6% |
+| `resources.arsc` (stored uncompressed) | 1 | 143,548 | 143,548 | 36.7% |
+| `res/*` (compiled resources, mostly library drawables/xml) | 31 | 9,553 | 16,728 | 2.4% |
 | `other` (protobuf descriptors, `*.properties`, `kotlin-tooling-metadata.json`) | 16 | 3,927 | 7,849 | 1.0% |
-| `AndroidManifest.xml` | 1 | 2,685 | 11,612 | 0.7% |
+| `AndroidManifest.xml` | 1 | 2,686 | 11,612 | 0.7% |
 | `META-INF/*` (signature block files) | 2 | 101 | 103 | 0.03% |
 | `lib/*`, `assets/*` | 0 | 0 | 0 | 0% |
-| **Total entries** | **52** | **376,474** | **632,364** | 100% |
+| **Total entries** | **52** | **380,931** | **642,468** | 100% |
 
-Largest individual entries (compressed bytes): `classes.dex` 216,960 · `resources.arsc` 143,552 ·
-`AndroidManifest.xml` 2,685 · `client_analytics.proto` 1,367 · `messaging_event.proto` 1,127 ·
-`res/xN.xml` 785 · `res/ZI.png` 681 · `res/a0.xml` 536 · `messaging_event_extension.proto` 512 ·
-`res/iQ.png` 489.
+Largest individual entries (compressed bytes): `classes.dex` 221,116 · `resources.arsc` 143,548 ·
+`AndroidManifest.xml` 2,686 · `client_analytics.proto` 1,367 · `messaging_event.proto` 1,127 ·
+`res/xN.xml` 785 · `res/ZI.png` 681 · `res/Qr.xml` 656 · `res/a0.xml` 536 ·
+`messaging_event_extension.proto` 512.
 
-(The 386,507 B file is 10,033 B larger than the 376,474 B sum of entry payloads because of ZIP
+(The 390,967 B file is 10,036 B larger than the 380,931 B sum of entry payloads because of ZIP
 headers, the APK Signing Block and alignment padding.)
 
 ## 4. What is in the code (from `apkanalyzer dex packages`)
 
-The single `classes.dex` contains the app's own 23 `dev.pocketfinder` classes plus R8-retained
-classes from:
+The single `classes.dex` contains the app's own classes (14 Kotlin source files; R8 keeps the
+manifest entry points under `dev.pocketfinder.*` and renames/merges the rest — for example
+`CompassView` is retained as the obfuscated class `v2` with its `onDraw`/`onSensorChanged`
+methods) plus R8-retained classes from:
 
 - `com.google.firebase.*` (messaging, installations, components, datatransport, concurrent, provider, ktx)
 - `com.google.android.gms.*` (location, common, auth/signin bits, dynamite)
@@ -102,7 +104,7 @@ inexact one-shot retry alarm in `RetryReceiver`.
   Services location. Even with R8 full mode, resource shrinking, no AndroidX UI, no Compose, no
   OkHttp and no native code, the transitive Firebase/Play Services code and `resources.arsc`
   dominate. 5–10 KB is smaller than the ZIP + signing overhead of almost any installable APK.
-- **Measured result: 386,507 bytes (377.4 KiB).** That is much smaller than a typical
+- **Measured result: 390,967 bytes (381.8 KiB).** That is much smaller than a typical
   Firebase + Play Services app (which usually ships multi-MB) because this project uses only two
   library dependencies, no appcompat/material/Compose/OkHttp, and shrinks both code and resources.
   It is still dozens of times above 5–10 KB.
@@ -112,8 +114,10 @@ inexact one-shot retry alarm in `RetryReceiver`.
   - This build embeds the **real** `google-services.json` and the production backend URL. Compared
     with the earlier placeholder-config release build (386,411 bytes) that added 16 bytes; the
     v1.0.1 signed-upload fix added 4 bytes over v1.0.0 (386,415 B), v1.0.2 fast-finish tiers added
-    144 bytes (386,559 B), v1.0.3 reverting them shrank it to 386,419 B, and the v1.0.4
-    auto-registration changes added 88 bytes (386,507 B).
+    144 bytes (386,559 B), v1.0.3 reverting them shrank it to 386,419 B, the v1.0.4
+    auto-registration changes added 88 bytes (386,507 B), and the v1.0.5 Compass UI (custom
+    `CompassView` dial, new adaptive compass icon, restyled single screen) added 4,460 bytes
+    (390,967 B).
   - Size was measured for one ABI-independent APK with **no** native libraries, so ABI splits do
     not apply. An Android App Bundle would deliver roughly the `download-size` figure plus split
     metadata.

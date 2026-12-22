@@ -288,7 +288,9 @@ Build notes:
 
 ### Phone setup after install
 
-1. Open **PocketFinder**. The app immediately registers itself (before any permission prompt).
+1. Open **Compass**. The app immediately registers itself (before any permission prompt). The
+   compass dial on the screen uses motion sensors only while the app is visible; it is not part of
+   the location path and stops in `onPause`.
    On a single-owner backend (the default) it is linked to the owner account in the same step —
    nothing to enter in the dashboard, just sign in and the phone appears under Devices.
 2. Approve location (**While using the app** first, then **Allow all the time** when offered —

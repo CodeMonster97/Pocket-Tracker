@@ -6,6 +6,9 @@
 > inspected (`APK-SIZE-REPORT.md`, `BACKEND-TEST-REPORT.md`). Everything in this document is
 > therefore **expected behaviour derived from Android platform rules and the code**, not observed
 > results. The last section is a procedure to turn it into measured results.
+>
+> The Android app is labelled **Compass** (launcher label/icon; package `dev.pocketfinder`).
+> “Settings → Compass” below therefore means the app with package `dev.pocketfinder`.
 
 ## 1. Android version matrix (API 26 → 36)
 
@@ -53,11 +56,11 @@ the setup screen.
 | OEM / skin | Known background policy to check | User setting that usually helps |
 | --- | --- | --- |
 | Google Pixel / stock Android (Motorola, Nothing, Nokia, Sony, …) | Standard Doze/App Standby; high-priority FCM is exempt | None normally required. |
-| Samsung (One UI) | "Put unused apps to sleep", "Deep sleeping apps" can suspend background activity and FCM | Battery → Background usage limits → ensure PocketFinder is not in "Sleeping/Deep sleeping apps"; turn off "Put unused apps to sleep" or add to "Never auto sleeping apps". |
+| Samsung (One UI) | "Put unused apps to sleep", "Deep sleeping apps" can suspend background activity and FCM | Battery → Background usage limits → ensure Compass is not in "Sleeping/Deep sleeping apps"; turn off "Put unused apps to sleep" or add to "Never auto sleeping apps". |
 | Xiaomi / Redmi / POCO (MIUI, HyperOS) | Autostart disabled for sideloaded apps; battery saver kills background starts | App info → Autostart ON; Battery saver → No restrictions. |
-| Oppo / Realme / OnePlus (ColorOS, OxygenOS, Realme UI) | "Allow background activity", "Auto-launch", "Sleep standby optimization" | Enable background activity + auto-launch; disable sleep standby optimisation for PocketFinder. |
+| Oppo / Realme / OnePlus (ColorOS, OxygenOS, Realme UI) | "Allow background activity", "Auto-launch", "Sleep standby optimization" | Enable background activity + auto-launch; disable sleep standby optimisation for Compass. |
 | Vivo / iQOO (FuntouchOS / OriginOS) | "High background power consumption" allowlist; autostart | Enable autostart and high background power consumption. |
-| Huawei / Honor (EMUI/MagicOS with GMS on older models) | Aggressive "protected apps" management; newer models lack GMS entirely | Protected apps → allow PocketFinder (only on GMS models); without GMS the product cannot work. |
+| Huawei / Honor (EMUI/MagicOS with GMS on older models) | Aggressive "protected apps" management; newer models lack GMS entirely | Protected apps → allow Compass (only on GMS models); without GMS the product cannot work. |
 | Android Go devices | Lower RAM; process may be killed more eagerly; FGS limits still apply | Expected to work on 2 GB+ devices; verify (see §4). |
 
 Even with all settings correct, **no vendor guarantees high-priority FCM wake-up on every device**.
@@ -98,11 +101,11 @@ a copy of the table below; do not fill it from expectations.
 | 2 | Screen-off lookup right after locking | Lock screen, press Find | Location within ~5–30 s, `completed` | |
 | 3 | Idle lookup (30+ min after last use, unplugged) | Leave phone untouched, press Find | `completed`, or `expired` if OEM blocked push | |
 | 4 | Doze lookup (screen off, stationary, unplugged 1 h+) | Press Find | `completed` with high-priority FCM; note any delay | |
-| 5 | Revoked background location | Settings → PocketFinder → Location → "While using the app" only; app not in foreground; press Find | `failed` / `BACKGROUND_PERMISSION_DENIED` (or `expired` if push didn't arrive) | |
+| 5 | Revoked background location | Settings → Compass → Location → "While using the app" only; app not in foreground; press Find | `failed` / `BACKGROUND_PERMISSION_DENIED` (or `expired` if push didn't arrive) | |
 | 6 | Approximate-only location | Grant approximate only; press Find | `completed` with large accuracy, dashboard labels it approximate | |
 | 7 | Location services off | Turn Location off; press Find | `failed` / `LOCATION_DISABLED` | |
 | 8 | Airplane mode | Enable airplane mode; press Find | `expired` after TTL + grace | |
-| 9 | Force stop | Settings → Force stop PocketFinder; press Find | `expired` (no push until app reopened) | |
+| 9 | Force stop | Settings → Force stop Compass; press Find | `expired` (no push until app reopened) | |
 | 10 | Repeat lookup | Run case 1 three times in a row (≥ 10 s apart) | All `completed`; history limited to `LOCATION_HISTORY_LIMIT` | |
 | 11 | Token recovery / reinstall | Clear app data, reopen; repeat case 1 | `completed` (auto-linked by default; re-claim if auto-claim disabled) |
 | 12 | Add device while claimed | Not possible via dashboard unless another pending device exists; optional: re-register with rotated key from dev build | With auto-claim on the new key is re-bound to the owner; with auto-claim off the old device becomes unclaimed | |

@@ -56,7 +56,7 @@ command: commands are ECDSA-signed with the backend's separate command-signing k
 
 ## 3. Verify FCM delivery end-to-end
 
-You cannot use the Firebase console's "Send test message" composer to test PocketFinder, because
+You cannot use the Firebase console's "Send test message" composer to test Compass, because
 the console sends a notification message without the required ECDSA `sig` field — the phone
 ignores it. Use the real path:
 
@@ -75,13 +75,13 @@ Troubleshooting quick reference:
 
 | Symptom | Likely cause |
 | --- | --- |
-| Request fails with `DEVICE_UNREACHABLE` and dashboard shows "Push not ready" | The FCM token was cleared after an invalid-token error. Open PocketFinder on the phone to refresh it. |
+| Request fails with `DEVICE_UNREACHABLE` and dashboard shows "Push not ready" | The FCM token was cleared after an invalid-token error. Open Compass on the phone to refresh it. |
 | Lookup ends `expired` with no device response | Phone offline / powered off / Airplane mode, FCM restricted by OEM battery management, app force-stopped, or `PF_COMMAND_PUBKEY_B64` doesn't match the backend's `keys/command-signing-key.pem`. |
 | Request ends `failed` with `COMMAND_REJECTED` | Public key mismatch between the APK and backend key. Rebuild the APK with the value printed by `npm run keygen` or the current public key. |
 | `CLOCK_SKEW` | Phone clock differs from server clock by more than 60 s (command) or 120 s (device request). Enable automatic time on the phone/server. |
 | `FGS_BLOCKED` / `BACKGROUND_PERMISSION_DENIED` | Android denied the foreground service start or the app lacks "Allow all the time" background location (Android 10+), or a vendor battery policy killed background work. See `COMPATIBILITY.md`. |
 | `LOCATION_TIMEOUT` | Indoor/no-signal environment; no fresh fix with ≤10 m accuracy reached in time and no acceptable recent fix was available. |
-| `PERMISSION_DENIED` after app update/reinstall | Location permission not granted; open PocketFinder on the phone and follow the prompt. |
+| `PERMISSION_DENIED` after app update/reinstall | Location permission not granted; open Compass on the phone and follow the prompt. |
 
 ## 4. Google Maps (dashboard only, optional)
 

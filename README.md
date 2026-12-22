@@ -6,6 +6,10 @@ dashboard. Only then does a signed, high-priority FCM data message wake the app,
 bounded location session (≤ 45 s hard cap, normally ≤ 30 s), reports a signed result, and goes
 back to sleep.
 
+> **Android app name:** the phone app is branded **Compass** (launcher label, icon, notification
+> and in-app screen). Its application id stays `dev.pocketfinder` so it installs as an in-place
+> update over earlier builds. The backend and web dashboard keep the PocketFinder name.
+
 ```
 React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTPS/ECDSA── Android agent
 (Google Maps)                 Firebase Admin SDK (FCM)   ──signed FCM data──► (AndroidKeyStore key)
@@ -16,12 +20,13 @@ React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTP
 ```
 android/                 Kotlin app (minSdk 26, target/compile 36), Gradle 8.13 / AGP 8.13.2
   app/src/main/java/dev/pocketfinder/   agent source (no AndroidX UI, no OkHttp, no coroutines)
+  app/src/main/java/dev/pocketfinder/CompassView.kt  magnetic compass dial (motion sensors, UI only)
   gradlew.ps1              release build using bootstrapped toolchain (or ANDROID_HOME)
 backend/                 Node.js ESM backend
   src/                     Express app, config, crypto, routes, middleware, FCM wrapper
   migrations/001_init.sql  PostgreSQL schema
   scripts/                 keygen.js, migrate.js, create-user.js
-  test/api.test.js         17 integration tests (real Express + real embedded PostgreSQL)
+  test/api.test.js         18 integration tests (real Express + real embedded PostgreSQL)
   bench/micro.js           loopback micro-benchmark
   .env.example             all configuration variables
 dashboard/               React + Vite dashboard (Google Maps JS API, optional)
@@ -107,12 +112,16 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 **Verified in this repository (measured):**
 
 - Release APK builds successfully (Gradle 8.13, AGP 8.13.2, Kotlin 2.2.21, R8 + resource shrink)
-  and measures **386,507 bytes (377.4 KiB)**; download estimate **272,695 bytes**; a single
+  and measures **390,967 bytes (381.8 KiB)**; download estimate **277,578 bytes**; a single
   `classes.dex`; no native libraries ([`APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md)). The
-  packaged `dist/PocketFinder-1.0.4.apk` (versionCode 5, SHA-256
-  `966fc3bb55b8d17c886d150a388b16473aaba8d46d3cc141297765b159cc6946`) is built with the real
-  Firebase config for project `pocket-tracker-519ab` (package `dev.pocketfinder`) and
-  `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`.
+  packaged `dist/Compass-1.0.5.apk` (versionCode 6, SHA-256
+  `510aea234bfd96d23c48bf3d1c0cf196f07cb32b83c481c596975caa1ca3daba`) is labelled **Compass**,
+  built with the real Firebase config for project `pocket-tracker-519ab` (package
+  `dev.pocketfinder`) and `PF_BACKEND_URL=https://pocket-tracker-yk2f.onrender.com`.
+- The app's single screen is a dark compass UI: a live magnetic dial (`CompassView`, using the
+  rotation-vector sensor, or accelerometer + magnetometer as fallback) plus setup/registration
+  status, permissions, last lookup and the action buttons. Sensors are registered only between
+  `onResume` and `onPause`; the compass never requests location and is not involved in lookups.
 - Backend: **18/18 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
   real HTTP; covers auth, enrollment, auto-claim, manual claim, ownership isolation, ECDSA device
   auth, replay rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace,
@@ -140,10 +149,10 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Honest limitations
 
 - **The 5–10 KB APK target is impossible** with FCM + Google Play Services location. The measured
-  release APK here is **386,507 bytes** — far smaller than a typical Firebase app because only two
+  release APK here is **390,967 bytes** — far smaller than a typical Firebase app because only two
   libraries are used, no AndroidX UI/Material/Compose/OkHttp/coroutines/native code is included,
   and R8 + resource shrinking are on — but still dozens of times above 10 KB. Treat the measured
-  386 KB as the result, not a promise for every configuration.
+  382 KB as the result, not a promise for every configuration.
 - **FCM does not grant location access.** If the user denies background location, turns off
   location, force-stops the app, or an OEM battery manager blocks the push, the lookup fails
   honestly (`BACKGROUND_PERMISSION_DENIED`, `LOCATION_DISABLED`, `expired`, `FGS_BLOCKED`, …). The

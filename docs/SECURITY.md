@@ -152,6 +152,10 @@ Operational flags and their risks:
   JavaScript API only.
 - **FCM service account JSON** can send pushes to any device in your Firebase project, but without
   the backend command-signing key those pushes are rejected by the app.
-- **Physical device security.** A person holding an unlocked, claimed phone can open PocketFinder
+- **Physical device security.** A person holding an unlocked, claimed phone can open Compass
   and read the last result shown there (lat/lng/accuracy displayed only after a lookup). Lock your
   phone.
+- **Motion sensors are used only by the foreground compass UI.** `CompassView` reads the
+  orientation sensors (`TYPE_ROTATION_VECTOR`, or accelerometer + magnetometer fallback) strictly
+  between `SetupActivity.onResume` and `onPause` to rotate the dial. It stores no sensor data and
+  has no connection to the location lookup path or background services.

@@ -54,14 +54,14 @@ retry when registration previously failed.
 Absolute "%/h" from `batterystats` is noisy on many phones; a **comparison** is more trustworthy:
 
 1. Charge to the same level (e.g. 90%) or run on the same fixed battery %, unplugged.
-2. Baseline: uninstall PocketFinder (or use a second identical phone without it). Reset stats,
-   lock the phone, leave it untouched for 60 min on the same network:
+2. Baseline: uninstall Compass (package `dev.pocketfinder`; or use a second identical phone
+   without it). Reset stats, lock the phone, leave it untouched for 60 min on the same network:
    ```powershell
    adb shell dumpsys batterystats --reset
    # wait 60 minutes, do not touch the phone
    adb shell dumpsys batterystats --charged > baseline.txt
    ```
-3. Install/configure PocketFinder, repeat the exact same 60 min idle period:
+3. Install/configure Compass, repeat the exact same 60 min idle period:
    ```powershell
    adb shell dumpsys batterystats --reset
    # wait 60 minutes, untouched
@@ -70,9 +70,12 @@ Absolute "%/h" from `batterystats` is noisy on many phones; a **comparison** is 
 4. Compare battery percentage drop and the per-UID lines
    (`adb shell dumpsys batterystats --charged` prints an estimated capacity in mAh; `Uid u0aNNN`
    line shows CPU time; sections `Wake lock`, `Foreground services`, `Jobs`, `Mobile radio` and
-   `Sensor` list per-package usage). PocketFinder should add negligible CPU time and **zero**
+   `Sensor` list per-package usage). The app should add negligible CPU time and **zero**
    foreground-service time when no lookup was requested. Google Play services' FCM radio wakeups
-   appear under their own UID, not PocketFinder's.
+   appear under their own UID, not the app's. Note: the compass dial registers orientation sensors
+   only while `SetupActivity` is resumed (screen on, app in the foreground); during this locked,
+   idle test the sensor time should be zero. If you want to measure the dial itself, keep the app
+   open on screen separately and expect sensor activity only for that interval.
 
 `scripts/benchmark-device.ps1 -IdleMinutes 10` automates the reset, wait, and dump portion
 (10 minutes by default to keep a test short; use 60 for real numbers).

@@ -102,7 +102,7 @@ class LocationSessionService : Service() {
         )
         return Notification.Builder(this, PfConfig.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_locate)
-            .setContentTitle("PocketFinder")
+            .setContentTitle("Compass")
             .setContentText("Locating this device…")
             .setContentIntent(open)
             .setOngoing(true)
