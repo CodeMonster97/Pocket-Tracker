@@ -14,6 +14,14 @@ val hasReleaseKeystore = keystoreProps.getProperty("storeFile") != null
 fun prop(name: String, default: String): String =
     (project.findProperty(name) as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: default
 
+// Maps SDK for Android key. It is a client-side key, not a secret; restrict it in
+// Google Cloud to this app's package name + signing SHA-1 and to "Maps SDK for Android".
+// Override with -PPF_GOOGLE_MAPS_API_KEY=... or the PF_GOOGLE_MAPS_API_KEY env var.
+val googleMapsApiKey: String =
+    (project.findProperty("PF_GOOGLE_MAPS_API_KEY") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv("PF_GOOGLE_MAPS_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+        ?: "AIzaSyDV4GAdoa155fk5Gn6B4ZuQ_USw5-F34Go"
+
 fun q(v: String): String = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -24,14 +32,15 @@ android {
         applicationId = "dev.pocketfinder.owner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         buildConfigField(
             "String",
             "OWNER_BACKEND_URL",
             q(prop("PF_BACKEND_URL", "https://pocket-tracker-yk2f.onrender.com"))
         )
+        manifestPlaceholders["MAPS_API_KEY"] = googleMapsApiKey
     }
 
     signingConfigs {
@@ -98,5 +107,5 @@ android {
 }
 
 dependencies {
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("com.google.android.gms:play-services-maps:20.1.0")
 }

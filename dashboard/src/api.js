@@ -25,63 +25,31 @@ export function saveSession(session) {
 }
 
 export async function api(path, { method = 'GET', body, token } = {}) {
-  const headers = {
-    Accept: 'application/json',
-    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-  const payload = body !== undefined ? JSON.stringify(body) : undefined;
-
-  let status;
-  let ok;
-  let retryAfter = 0;
-  let data = null;
-
-  // Desktop shell (Electron): requests go through the main process over HTTPS.
-  // That avoids browser CORS restrictions from a file:// page and keeps the
-  // dashboard code identical to the browser version.
-  const desktop = typeof window !== 'undefined' ? window.pfDesktop : undefined;
-  if (desktop && typeof desktop.apiRequest === 'function') {
-    let result;
-    try {
-      result = await desktop.apiRequest({ path, method, headers, body: payload });
-    } catch {
-      throw new ApiError(0, 'NETWORK', 'Cannot reach the server.');
-    }
-    if (!result || result.networkError) {
-      throw new ApiError(0, 'NETWORK', 'Cannot reach the server.');
-    }
-    status = result.status;
-    ok = Boolean(result.ok);
-    retryAfter = Number(result.retryAfter || 0);
-    try {
-      data = result.body ? JSON.parse(result.body) : null;
-    } catch {
-      data = null;
-    }
-  } else {
-    let res;
-    try {
-      res = await fetch(path, {
-        method,
-        headers,
-        body: payload,
-      });
-    } catch {
-      throw new ApiError(0, 'NETWORK', 'Cannot reach the server.');
-    }
-    status = res.status;
-    ok = res.ok;
-    retryAfter = Number(res.headers.get('retry-after') || 0);
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
-    }
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Cannot reach the server.');
   }
 
-  if (!ok) {
-    throw new ApiError(status, data?.error?.code, data?.error?.message, retryAfter);
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok) {
+    const retryAfter = Number(res.headers.get('retry-after') || 0);
+    throw new ApiError(res.status, data?.error?.code, data?.error?.message, retryAfter);
   }
   return data;
 }

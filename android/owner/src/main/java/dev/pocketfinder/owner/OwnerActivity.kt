@@ -13,7 +13,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -43,16 +42,16 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
-import java.io.File
-import kotlin.math.cos
-import kotlin.math.sin
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.Circle
+import com.google.android.gms.maps.model.CircleOptions
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
 
 /**
  * PocketFinder Owner: a dark, map-first owner dashboard for Android.
@@ -111,8 +110,11 @@ class OwnerActivity : Activity() {
     // ---------------------------------------------------------------- main refs
 
     private var mapView: MapView? = null
+    private var googleMap: GoogleMap? = null
     private var marker: Marker? = null
-    private var accuracyCircle: Polygon? = null
+    private var accuracyCircle: Circle? = null
+    private var mapPadTop = -1
+    private var mapPadBottom = -1
     private var devicePillHost: FrameLayout? = null
     private var recenterHost: FrameLayout? = null
     private var panelScroll: MaxHeightScrollView? = null
@@ -130,14 +132,6 @@ class OwnerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        Configuration.getInstance().apply {
-            load(applicationContext, getSharedPreferences("osmdroid", MODE_PRIVATE))
-            userAgentValue = "PocketFinderOwner/${BuildConfig.VERSION_NAME} (Android)"
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
-            tileFileSystemCacheMaxBytes = 80L * 1024L * 1024L
-        }
 
         api = ApiClient(BuildConfig.OWNER_BACKEND_URL)
         prefs = getSharedPreferences("owner_session", MODE_PRIVATE)
@@ -190,15 +184,35 @@ class OwnerActivity : Activity() {
         super.onPause()
     }
 
+    override fun onLowMemory() {
+        super.onLowMemory()
+        mapView?.onLowMemory()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        mapView?.onSaveInstanceState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
         stopPolling()
         ticker.stop()
+        releaseMap()
+        super.onDestroy()
+    }
+
+    /** Pause and destroy the current Google MapView and clear its overlay references. */
+    private fun releaseMap() {
         mapView?.let {
             if (resumed) it.onPause()
-            it.onDetach()
+            it.onDestroy()
         }
         mapView = null
-        super.onDestroy()
+        googleMap = null
+        marker = null
+        accuracyCircle = null
+        mapPadTop = -1
+        mapPadBottom = -1
     }
 
     @Deprecated("Deprecated in Java")
@@ -236,13 +250,7 @@ class OwnerActivity : Activity() {
         sheetHost?.visibility = View.GONE
         sheetHost = null
 
-        mapView?.let {
-            if (resumed) it.onPause()
-            it.onDetach()
-        }
-        mapView = null
-        marker = null
-        accuracyCircle = null
+        releaseMap()
         devicePillHost = null
         recenterHost = null
         panelScroll = null
@@ -657,26 +665,14 @@ class OwnerActivity : Activity() {
         sheet = Sheet.NONE
 
         clearAuthRefs()
-        mapView?.let {
-            if (resumed) it.onPause()
-            it.onDetach()
-        }
+        releaseMap()
         root.removeAllViews()
 
         val map = MapView(this).apply {
+            onCreate(Bundle())
             setBackgroundColor(Palette.BG_2)
-            setTileSource(DarkTileSource())
-            setMultiTouchControls(true)
-            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
-            minZoomLevel = 2.0
-            maxZoomLevel = 19.0
-            setTilesScaledToDpi(true)
-            controller.setZoom(2.4)
-            controller.setCenter(GeoPoint(22.0, 10.0))
         }
         mapView = map
-        marker = null
-        accuracyCircle = null
         lastLocatedKey = null
         root.addView(map, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -793,7 +789,34 @@ class OwnerActivity : Activity() {
         root.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         if (resumed) map.onResume()
+        map.getMapAsync { gmap ->
+            // Ignore a late callback from a MapView that has already been released.
+            if (mapView !== map) return@getMapAsync
+            googleMap = gmap
+            configureMap(gmap)
+        }
         renderMain()
+    }
+
+    private fun configureMap(map: GoogleMap) {
+        map.mapType = GoogleMap.MAP_TYPE_NORMAL
+        map.uiSettings.apply {
+            isMapToolbarEnabled = false
+            isZoomControlsEnabled = false
+            isCompassEnabled = false
+            isRotateGesturesEnabled = true
+            isTiltGesturesEnabled = false
+        }
+        try {
+            map.setMapStyle(MapStyleOptions.loadRawResourceStyle(this, R.raw.map_style))
+        } catch (_: Exception) {
+            // Fall back to the standard Google base map if the style resource fails.
+        }
+        map.setMinZoomPreference(2f)
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(22.0, 10.0), 2.4f))
+        applyMapPadding()
+        renderMap(selectedDevice())
+        renderRecenter()
     }
 
     private fun renderMain() {
@@ -1503,85 +1526,63 @@ class OwnerActivity : Activity() {
 
     // ---------------------------------------------------------------- map
 
-    private class DarkTileSource : OnlineTileSourceBase(
-        "CartoDark",
-        0,
-        19,
-        256,
-        ".png",
-        arrayOf(
-            "https://a.basemaps.cartocdn.com/dark_all/",
-            "https://b.basemaps.cartocdn.com/dark_all/",
-            "https://c.basemaps.cartocdn.com/dark_all/"
-        ),
-        "© OpenStreetMap contributors © CARTO"
-    ) {
-        override fun getTileURLString(pMapTileIndex: Long): String {
-            return baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" +
-                MapTileIndex.getX(pMapTileIndex) + "/" +
-                MapTileIndex.getY(pMapTileIndex) + ".png"
-        }
+    /** Keep the Google logo/attribution and camera target out from under the overlays. */
+    private fun applyMapPadding() {
+        val map = googleMap ?: return
+        val top = dp(146)
+        val bottom = (panelScroll?.height?.takeIf { it > 0 } ?: dp(220)) + dp(28)
+        if (mapPadTop == top && mapPadBottom == bottom) return
+        mapPadTop = top
+        mapPadBottom = bottom
+        map.setPadding(dp(6), top, dp(6), bottom)
     }
 
     private fun renderMap(dev: Device?) {
-        val map = mapView ?: return
+        val map = googleMap ?: return
         val req = viewState?.request
         val loc = viewState?.location
         val show = dev != null && !waiting && req?.status == "completed" && loc != null
         if (!show || loc == null || req == null || dev == null) {
-            if (map.overlays.isNotEmpty()) {
-                map.overlays.clear()
-                map.invalidate()
+            if (marker != null || accuracyCircle != null) {
+                marker?.remove()
+                accuracyCircle?.remove()
+                marker = null
+                accuracyCircle = null
             }
-            marker = null
-            accuracyCircle = null
             lastLocatedKey = null
             return
         }
 
         val key = dev.id + ":" + req.id + ":" + loc.capturedAt
-        val geo = GeoPoint(loc.latitude, loc.longitude)
+        val pos = LatLng(loc.latitude, loc.longitude)
+        val radius = loc.accuracy.coerceAtLeast(5.0).coerceAtMost(5000.0)
         if (marker == null) {
-            marker = Marker(map).apply {
-                setAnchor(Marker.ANCHOR_CENTER, 0.92f)
-                icon = makePinDrawable()
-                // Keep the marker enabled so osmdroid draws it; consume taps so no
-                // default info window is opened (the details live in the bottom panel).
-                setOnMarkerClickListener { _, _ -> true }
-            }
-            accuracyCircle = Polygon(map).apply {
-                outlinePaint.color = Palette.ACCENT.alpha(130)
-                outlinePaint.strokeWidth = dpf(1.5f)
-                fillPaint.color = Palette.ACCENT.alpha(38)
-            }
+            marker = map.addMarker(
+                MarkerOptions()
+                    .position(pos)
+                    .icon(BitmapDescriptorFactory.fromBitmap(makePinBitmap()))
+                    .anchor(0.5f, 0.92f)
+            )
+            accuracyCircle = map.addCircle(
+                CircleOptions()
+                    .center(pos)
+                    .radius(radius)
+                    .strokeColor(Palette.ACCENT.alpha(130))
+                    .strokeWidth(dpf(1.5f))
+                    .fillColor(Palette.ACCENT.alpha(38))
+            )
+        } else {
+            marker?.position = pos
+            accuracyCircle?.center = pos
+            accuracyCircle?.radius = radius
         }
-        val m = marker!!
-        val circle = accuracyCircle!!
-        m.position = geo
-        circle.setPoints(circlePoints(geo, loc.accuracy.coerceAtLeast(5.0).coerceAtMost(5000.0)))
-        map.overlays.clear()
-        map.overlays.add(circle)
-        map.overlays.add(m)
         if (lastLocatedKey != key) {
             lastLocatedKey = key
-            map.controller.setZoom(17.0)
-            map.controller.setCenter(geo)
-        }
-        map.invalidate()
-    }
-
-    private fun circlePoints(center: GeoPoint, radiusMeters: Double): List<GeoPoint> {
-        val n = 64
-        val dLat = radiusMeters / 111_320.0
-        val cosLat = cos(Math.toRadians(center.latitude)).coerceAtLeast(0.1)
-        val dLon = radiusMeters / (111_320.0 * cosLat)
-        return List(n) { i ->
-            val a = Math.PI * 2 * i / n
-            GeoPoint(center.latitude + dLat * sin(a), center.longitude + dLon * cos(a))
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(pos, 17f))
         }
     }
 
-    private fun makePinDrawable(): Drawable {
+    private fun makePinBitmap(): Bitmap {
         val s = dp(50)
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -1611,7 +1612,7 @@ class OwnerActivity : Activity() {
         paint.color = Palette.ACCENT
         c.drawCircle(cx, cy, r * 0.18f, paint)
 
-        return BitmapDrawable(resources, bmp)
+        return bmp
     }
 
     private fun renderRecenter() {
@@ -1632,13 +1633,13 @@ class OwnerActivity : Activity() {
             lp.bottomMargin = want
             host.layoutParams = lp
         }
+        applyMapPadding()
     }
 
     private fun recenterMap() {
-        val map = mapView ?: return
+        val map = googleMap ?: return
         val loc = viewState?.location ?: return
-        map.controller.setZoom(17.0)
-        map.controller.animateTo(GeoPoint(loc.latitude, loc.longitude))
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 17f))
     }
 
     // ---------------------------------------------------------------- sheets

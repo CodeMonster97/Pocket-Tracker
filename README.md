@@ -38,7 +38,6 @@ backend/                 Node.js ESM backend
   bench/micro.js           loopback micro-benchmark
   .env.example             all configuration variables
 dashboard/               React + Vite dashboard (Google Maps JS API, optional)
-desktop/                 Electron desktop shell for the dashboard (main.js, preload.js, icons, package script)
 scripts/                 bootstrap-toolchain.ps1, measure-apk.ps1, run-backend-tests.ps1, benchmark-device.ps1
 docs/                    architecture, platform analysis, security, setup, build, reports
   evidence/              raw command outputs behind the reports
@@ -57,7 +56,6 @@ docs/                    architecture, platform analysis, security, setup, build
 | [`docs/BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) | **Measured** test results (18/18) and loopback micro-benchmark, plus what was not tested |
 | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | API 26–36 and OEM compatibility matrix (**expected, device testing required**), plus a per-device test procedure |
 | [`docs/BENCHMARKING.md`](docs/BENCHMARKING.md) | What is measured vs not measured; on-device battery, wakeup, latency and memory procedure using `adb` + `scripts/benchmark-device.ps1` |
-| [`docs/DESKTOP.md`](docs/DESKTOP.md) | Electron desktop app for the dashboard: measured package size, API bridge design, security settings, run/build commands, what was and was not verified |
 
 ## Quick start
 
@@ -76,12 +74,6 @@ npm install
 Copy-Item .env.example .env        # optional VITE_GOOGLE_MAPS_API_KEY
 npm run dev                        # http://localhost:5173 (proxies /api to :8080)
 # For production: npm run build, then set DASHBOARD_DIST=../dashboard/dist in backend/.env
-
-# 2b. Desktop dashboard (Windows app)
-cd ..\desktop
-npm install
-npm start                          # builds + launches the Electron desktop app
-npm run package:win                # desktop/release/PocketFinder-win32-x64/PocketFinder.exe
 
 # 3. Android APK
 #    Put PF_BACKEND_URL + PF_COMMAND_PUBKEY_B64 in %USERPROFILE%\.gradle\gradle.properties,
@@ -157,15 +149,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 - Backend loopback micro-benchmark (single laptop, fake FCM): signed device request mean 3.40 ms,
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
-- Dashboard production build succeeds (JS 237.40 kB / gzip 74.55 kB).
-- Desktop dashboard app (Electron 34.5.8, `win32-x64`) was launched both from source and packaged
-  as `PocketFinder.exe`; both loaded the dashboard and reached the Render backend `/healthz`
-  (`200 {"ok":true,"fcm":"configured"}`) through the desktop API bridge, which rejected invalid
-  paths. Packaged folder measures **285,890,753 bytes (272.6 MiB)**; local copy at
-  `dist/PocketFinder-Desktop-1.0.0-win32-x64/` and a desktop shortcut was created. See
-  [`docs/DESKTOP.md`](docs/DESKTOP.md) for the design and what was not verified (code signing,
-  installer, other machines).
-
+- Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
 - Owner app release APK builds successfully and measures **374,268 bytes (365.5 KiB)**; download
   estimate **358,945 bytes**; one `classes.dex`, no native libraries; release-signed with the same
   certificate (`418554bd…`) and v2 signature verified. The packaged

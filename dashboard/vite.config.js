@@ -31,9 +31,6 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    // Relative asset paths so the same build works when served by Vite/web
-    // and when loaded from disk by the Electron desktop shell.
-    base: './',
     plugins: [react()],
     server: {
       port: 5173,

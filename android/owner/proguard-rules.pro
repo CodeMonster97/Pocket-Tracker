@@ -3,13 +3,10 @@
 -allowaccessmodification
 -optimizationpasses 5
 
-# Keep annotations that osmdroid / Android inspect.
+# Keep annotations that Google Play services / Android inspect.
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# osmdroid references optional third-party map formats and OSMDroid bonus packs.
--dontwarn org.osmdroid.**
--keep class org.osmdroid.** { *; }
--keep class org.osmdroid.tileprovider.modules.** { *; }
--dontwarn org.metalev.multitouch.**
--dontwarn uk.co.senab.**
--dontwarn com.google.**
+# Google Maps SDK for Android.
+-keep class com.google.android.gms.maps.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+-dontwarn com.google.android.gms.**
