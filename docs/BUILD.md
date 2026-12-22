@@ -299,7 +299,7 @@ Build notes:
    Notifications are optional; the app still runs its foreground service without them.
 3. If the backend has `AUTO_CLAIM_SINGLE_OWNER=false`, the app still registers and stores the
    8-character **claim code** (15-minute validity, reissued each time it registers while
-   unclaimed), but the minimal 1.0.6 screen no longer displays it. Manual claim mode therefore
+   unclaimed), but the minimal 1.0.6+ screen no longer displays it. Manual claim mode therefore
    needs the code read from the device's app-private prefs; the default single-owner auto-link
    mode needs no code.
 4. Done. The app is now dormant — no service, no timers, no location listeners until **Find my

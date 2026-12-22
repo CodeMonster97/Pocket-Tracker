@@ -34,7 +34,7 @@ Additional platform cases:
 
 | Case | Expected result |
 | --- | --- |
-| Phone has no Google Play services (e.g., recent Huawei/Honor, AOSP builds) | **Unsupported.** FCM cannot issue a token; registration retries and the app never gets a ready token (the 1.0.6 screen does not show status). There is no alternative push transport by design. |
+| Phone has no Google Play services (e.g., recent Huawei/Honor, AOSP builds) | **Unsupported.** FCM cannot issue a token; registration retries and the app never gets a ready token (the 1.0.6+ screen does not show status). There is no alternative push transport by design. |
 | User grants only **approximate** location (Android 12+) | `ACCESS_FINE_LOCATION` denied, `ACCESS_COARSE_LOCATION` granted: the app still looks up and reports the coarse fix (~1–3 km accuracy) labelled with its real accuracy; the dashboard shows it as low accuracy/approximate. |
 | User denies location entirely | Registration still happens; lookup ends `failed` with `PERMISSION_DENIED`. |
 | App was **force-stopped** (Settings → Force stop, or some OEM "clean" actions) | Android delivers no FCM until the user opens the app again. Lookup ends `expired` (no device answer). |
@@ -72,7 +72,7 @@ never as a fake or stale location presented as live.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Compiles release with `minSdk 26`, `targetSdk 36`, `compileSdk 36` | Pass | `android/gradlew.ps1` → `BUILD SUCCESSFUL` (see `APK-SIZE-REPORT.md`) |
-| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 388,259 bytes |
+| R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 388,279 bytes |
 | Merged manifest components and permissions | Inspected | `apkanalyzer manifest print` output summarised in `APK-SIZE-REPORT.md` §5 |
 | Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (18/18) |
 | Dashboard builds | Pass | `npm run build` → `dashboard/dist` |
@@ -90,11 +90,11 @@ a copy of the table below; do not fill it from expectations.
 2. Install the APK built with that key and a real `google-services.json`.
 3. Open the app and grant the first-run location/notification prompt. For background lookups,
    open the top-right settings button → Android app settings → Location → **Allow all the time**.
-   The 1.0.6 screen shows only the compass; registration/token state is verified from the
+   The 1.0.6+ screen shows only the compass; registration/token state is verified from the
    backend or the dashboard.
 4. In the dashboard, check the phone appears automatically. Only if `AUTO_CLAIM_SINGLE_OWNER=false`
    is set on the backend, claim the device with **Add device** and the claim code (stored in the
-   app's private prefs; the minimal 1.0.6 screen does not display it).
+   app's private prefs; the minimal 1.0.6+ screen does not display it).
 
 **Cases to run (screen OFF and phone unplugged for the "idle" variants)**
 

@@ -63,7 +63,7 @@ ignores it. Use the real path:
 1. Backend configured with service account, command key and `PF_COMMAND_PUBKEY_B64` in the APK
    (`BUILD.md`).
 2. Phone online with Google Play services, app opened once → registration and token refresh
-   happen automatically in the background (the 1.0.6 screen shows only the compass). On a
+   happen automatically in the background (the 1.0.6+ screen shows only the compass). On a
    single-owner backend the phone is already listed under Devices; manual claim mode would need
    the code from device prefs, since the minimal screen no longer displays it.
 3. Open the dashboard (and link the phone with its code only if the backend has

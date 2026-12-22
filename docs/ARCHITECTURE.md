@@ -205,8 +205,9 @@ classes arrive transitively through `firebase-messaging` and `play-services-loca
 are not used for app UI.) R8 full mode + resource shrinking are on for release.
 
 The launcher label is **Compass**; the application id stays `dev.pocketfinder`. The app's whole UI
-is `CompassView` filling the screen, scaled from `min(width, height)` so the dial stays circular and
-proportional in portrait, landscape and on tablets; the only overlay is a 48 dp settings button in
+is `CompassView` centred on the screen, scaled from `min(width, height)` with a radius of 36% of
+that side (72% diameter) so the dial stays circular, proportional and smaller than the screen in
+portrait, landscape and on tablets; the only overlay is a 48 dp settings button in
 the top-right (offset by system-bar/cutout insets) that opens
 `Settings.ACTION_APPLICATION_DETAILS_SETTINGS` for the app. `CompassView` registers orientation
 sensors from `SetupActivity.onResume` and unregisters in `onPause`, so it reads motion sensors only

@@ -14,7 +14,7 @@ Console settings) that is stated explicitly.
 | Owner password hash (bcrypt cost 11) / JWT secret | PostgreSQL / server env | High |
 | FCM service account JSON | Server filesystem (`keys/firebase-service-account.json`) or env | High — can send pushes to any token in the project |
 | FCM registration token | Stored in `devices.fcm_token`, delivered only to Firebase | Treated as a **routing address, not a credential** |
-| Claim code (8 chars) | Returned only by enrollment/status calls while unclaimed (not displayed by the minimal 1.0.6 UI; stored in app-private prefs); server stores only SHA-256 hash, 15 min TTL | Medium - links a device to an owner |
+| Claim code (8 chars) | Returned only by enrollment/status calls while unclaimed (not displayed by the minimal 1.0.6+ UI; stored in app-private prefs); server stores only SHA-256 hash, 15 min TTL | Medium - links a device to an owner |
 
 Secrets never appear in API responses: `serializeDevice()` omits `public_key`, `fcm_token`,
 `claim_code_hash` and `installation_id`. Device endpoints that return errors do not echo request
@@ -110,7 +110,7 @@ Operational flags and their risks:
 - Location requests older than 30 days are deleted lazily on successful upload.
 - Request nonces are pruned opportunistically after 15 minutes.
 - Nothing is stored on the phone beyond the last result summary (internal prefs; not shown in the
-  1.0.6 UI), the claim code while unclaimed, the replay cache for unexpired commands, and up to
+  1.0.6+ UI), the claim code while unclaimed, the replay cache for unexpired commands, and up to
   3 pending uploads.
 - Backups are disabled (`allowBackup="false"`), so Android cloud backup does not copy app state.
 
@@ -154,7 +154,7 @@ Operational flags and their risks:
 - **FCM service account JSON** can send pushes to any device in your Firebase project, but without
   the backend command-signing key those pushes are rejected by the app.
 - **Physical device security.** A person holding an unlocked phone can open Compass and see the
-  compass dial and the settings button; the minimal 1.0.6 UI displays no location results, claim
+  compass dial and the settings button; the minimal 1.0.6+ UI displays no location results, claim
   codes or account details. While the app stays installed with permissions granted, the owner can
   still locate the phone, so lock it and revoke device access in the dashboard if it is lost.
 - **Motion sensors are used only by the foreground compass UI.** `CompassView` reads the

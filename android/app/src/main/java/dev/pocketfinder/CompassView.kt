@@ -192,7 +192,9 @@ class CompassView @JvmOverloads constructor(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = min(width, height) / 2f - dp(6f)
+        // Dial takes 36% of the shorter screen side (72% diameter), leaving
+        // clear space around it in every orientation and on tablets.
+        val radius = min(width, height) * 0.36f - dp(2f)
         if (radius <= 0f) return
 
         // Everything scales with the dial radius, so it stays proportional in
