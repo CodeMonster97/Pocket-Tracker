@@ -8,13 +8,35 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const target = env.VITE_DEV_API_TARGET || 'https://pocket-tracker-yk2f.onrender.com';
+  const proxy = {
+    target,
+    changeOrigin: true,
+    configure(proxyServer) {
+      // A transient TLS/connect failure to Render (or a sleeping free instance)
+      // should return a JSON error rather than an empty 500 response.
+      proxyServer.on('error', (err, req, res) => {
+        console.error(`[vite] proxy error ${req.method} ${req.url}: ${err.message}`);
+        if (res && typeof res.writeHead === 'function' && !res.headersSent) {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: 'UPSTREAM_UNAVAILABLE',
+                message: 'Cannot reach the backend right now. Check your connection and try again.',
+              },
+            })
+          );
+        }
+      });
+    },
+  };
   return {
     plugins: [react()],
     server: {
       port: 5173,
       proxy: {
-        '/api': { target, changeOrigin: true },
-        '/healthz': { target, changeOrigin: true },
+        '/api': proxy,
+        '/healthz': proxy,
       },
     },
     build: {

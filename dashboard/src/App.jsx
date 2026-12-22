@@ -189,6 +189,13 @@ function Dashboard({ session, onSignedOut }) {
       try {
         const next = await api(`/api/devices/${id}/location`, { token });
         setView(next);
+        if (next.request?.status === 'pending') {
+          const expires = Date.parse(next.request.expires_at);
+          pollDeadlineRef.current = (Number.isFinite(expires) ? expires : Date.now()) + 130_000;
+          setPolling(true);
+        } else {
+          setPolling(false);
+        }
       } catch (err) {
         if (!handleApiError(err)) setView(null);
       }
@@ -209,11 +216,13 @@ function Dashboard({ session, onSignedOut }) {
     if (!polling || !selectedId) return undefined;
     let stopped = false;
     let timer = null;
+    let failures = 0;
 
     const tick = async () => {
       try {
         const next = await api(`/api/devices/${selectedId}/location`, { token });
         if (stopped) return;
+        failures = 0;
         setView(next);
         setDevices((list) => list.map((d) => (d.id === next.device.id ? { ...d, ...next.device } : d)));
         const status = next.request?.status;
@@ -231,6 +240,15 @@ function Dashboard({ session, onSignedOut }) {
         timer = setTimeout(tick, 1000);
       } catch (err) {
         if (stopped) return;
+        // A cold Render instance or a brief TLS/network blip should not abort a
+        // lookup that is already running on the phone: retry a few times.
+        const transient =
+          !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+        if (transient && failures < 10 && Date.now() < pollDeadlineRef.current) {
+          failures += 1;
+          timer = setTimeout(tick, 1500);
+          return;
+        }
         setPolling(false);
         setBusy(false);
         handleApiError(err);
@@ -304,7 +322,7 @@ function Dashboard({ session, onSignedOut }) {
           {loading && <p className="muted small">Loading…</p>}
           {!loading && devices.length === 0 && !showAdd && (
             <p className="muted small">
-              No device linked yet. Install PocketFinder on the phone and open it once: on a
+              No device linked yet. Install Compass on the phone and open it once: on a
               single-owner backend it registers and links here automatically. Otherwise use{' '}
               <strong>Add device</strong> with the code shown on the phone.
             </p>
@@ -334,7 +352,7 @@ function Dashboard({ session, onSignedOut }) {
             <div className="card">
               <h2>Find your phone</h2>
               <p className="muted">
-                Install PocketFinder on your Android phone and open it once: it registers itself
+                Install Compass on your Android phone and open it once: it registers itself
                 and, on a single-owner backend, links to your account automatically. Then approve
                 location access. After that the app sleeps until you press Find.
               </p>

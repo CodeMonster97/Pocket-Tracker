@@ -130,7 +130,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 - Backend loopback micro-benchmark (single laptop, fake FCM): signed device request mean 3.40 ms,
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
-- Dashboard production build succeeds (JS 236.68 kB / gzip 74.35 kB).
+- Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
 
 **NOT verified here — requires your hardware/accounts:**
 
