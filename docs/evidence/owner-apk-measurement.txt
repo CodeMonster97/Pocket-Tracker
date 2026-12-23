@@ -1,15 +1,15 @@
 # PocketFinder APK measurement
-Generated: 2026-12-23 07:57:09 +05:30 (local time)
-APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.2.apk
-Bytes: 582422
-SHA-256: a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2
+Generated: 2026-12-23 08:43:32 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.3.apk
+Bytes: 69766
+SHA-256: e0f55312d7afb1b9f33ab0b794f8bf37b3ae7f838a39bc64440bd7be3fab9efb
 
 ## apkanalyzer
-apk summary:     dev.pocketfinder.owner	3	1.0.2
-apk file-size:   582422
-apk download-size:451292
+apk summary:     dev.pocketfinder.owner	4	1.0.3
+apk file-size:   69766
+apk download-size:64213
 dex list:        classes.dex
-dex references:  classes.dex	7779
+dex references:  classes.dex	726
 
 ## Signature (apksigner verify --print-certs)
 Signer #1 certificate DN: CN=PocketFinder, O=PocketFinder, C=IN
@@ -21,25 +21,26 @@ Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
 
 Category                   Files CompressedBytes UncompressedBytes
 --------                   ----- --------------- -----------------
-DEX                            1       369011.00         934764.00
-resources.arsc                 1       156920.00         156920.00
-res/* (compiled resources)    86        40406.00          60304.00
-AndroidManifest.xml            1         1402.00           4108.00
-other                          5          487.00            931.00
+DEX                            1        49901.00         103124.00
+res/* (compiled resources)    17         6491.00          13826.00
+assets/*                       1         2778.00           8913.00
+resources.arsc                 1         2460.00           2460.00
+AndroidManifest.xml            1         1087.00           3028.00
+other                          1          283.00            625.00
 META-INF/*                     2          101.00            103.00
-TOTAL entries=96 compressed=568327 uncompressed=1157130
+TOTAL entries=24 compressed=63101 uncompressed=132079
 
 Largest 10 entries:
 
-Name                  Comp    Raw
-----                  ----    ---
-classes.dex         369011 934764
-resources.arsc      156920 156920
-res/us.9.png          1638   1638
-res/zw.9.png          1510   1510
-res/_p.png            1441   1441
-AndroidManifest.xml   1402   4108
-res/I3.9.png          1255   1255
-res/w2.9.png          1138   1138
-res/ZL.9.png          1086   1086
-res/5J.9.png          1032   1032
+Name                   Comp    Raw
+----                   ----    ---
+classes.dex           49901 103124
+assets/owner_map.html  2778   8913
+resources.arsc         2460   2460
+AndroidManifest.xml    1087   3028
+res/CN.xml              706   1456
+res/Qr.xml              548   1244
+res/m7.xml              463    864
+res/Fk.xml              436    812
+res/Jb.xml              405    740
+res/1e.xml              386    692

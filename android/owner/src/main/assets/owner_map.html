@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>PocketFinder map</title>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #0b1426;
+      overflow: hidden;
+    }
+    #map {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #0b1220;
+    }
+    html, body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #error {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: none;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(14, 23, 41, 0.94);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #dbeafe;
+      font: 13px/1.45 sans-serif;
+      text-align: center;
+      z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="error" role="status"></div>
+  <script>
+    (function () {
+      var map = null;
+      var marker = null;
+      var circle = null;
+      var maps = null;
+      var initialized = false;
+      var loaded = false;
+      var mapReady = false;
+      var authFailed = false;
+      var pending = null;
+      var insets = { top: 0, bottom: 0 };
+      var errorEl = document.getElementById('error');
+
+      function showError(message) {
+        errorEl.textContent = message;
+        errorEl.style.display = 'block';
+      }
+
+      function hideError() {
+        if (!authFailed) errorEl.style.display = 'none';
+      }
+
+      window.gm_authFailure = function () {
+        authFailed = true;
+        showError('Google Maps authorization failed. Check the Maps JavaScript API key and its restrictions.');
+      };
+
+      function loadMapsScript(apiKey) {
+        if (window.google && window.google.maps) {
+          return Promise.resolve(window.google.maps);
+        }
+        return new Promise(function (resolve, reject) {
+          var callback = '__pfOwnerMapsReady';
+          window[callback] = function () {
+            if (window.google && window.google.maps) resolve(window.google.maps);
+            else reject(new Error('Google Maps did not initialize'));
+          };
+          var script = document.createElement('script');
+          script.src = 'https://maps.googleapis.com/maps/api/js?key=' +
+            encodeURIComponent(apiKey) + '&loading=async&callback=' + callback;
+          script.async = true;
+          script.defer = true;
+          script.onerror = function () {
+            reject(new Error('Could not load Google Maps script'));
+          };
+          document.head.appendChild(script);
+        });
+      }
+
+      function pinIcon() {
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="56" viewBox="0 0 44 56">' +
+          '<circle cx="22" cy="20" r="19" fill="#3b82f6" fill-opacity=".24"/>' +
+          '<path d="M22 53 C18 45 8 34 8 20 A14 14 0 0 1 36 20 C36 34 26 45 22 53 Z" fill="#3b82f6"/>' +
+          '<circle cx="22" cy="20" r="8.5" fill="#eaf2ff"/>' +
+          '<circle cx="22" cy="20" r="3.6" fill="#3b82f6"/>' +
+          '</svg>';
+        return {
+          url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+          scaledSize: new maps.Size(44, 56),
+          anchor: new maps.Point(22, 53)
+        };
+      }
+
+      function applyState(state) {
+        if (!map || !maps || !state) return;
+        if (state.clear) {
+          if (marker) {
+            marker.setMap(null);
+            marker = null;
+          }
+          if (circle) {
+            circle.setMap(null);
+            circle = null;
+          }
+          return;
+        }
+
+        var pos = { lat: state.lat, lng: state.lng };
+        var accuracy = Number(state.accuracy);
+        if (!isFinite(accuracy) || accuracy <= 0) accuracy = 10;
+        var radius = Math.min(Math.max(accuracy, 5), 5000);
+
+        if (!marker) {
+          marker = new maps.Marker({
+            map: map,
+            position: pos,
+            icon: pinIcon(),
+            title: 'Phone location',
+            clickable: false
+          });
+          circle = new maps.Circle({
+            map: map,
+            center: pos,
+            radius: radius,
+            strokeColor: '#3b82f6',
+            strokeOpacity: 0.55,
+            strokeWeight: 1.5,
+            fillColor: '#3b82f6',
+            fillOpacity: 0.15,
+            clickable: false
+          });
+        } else {
+          marker.setPosition(pos);
+          circle.setCenter(pos);
+          circle.setRadius(radius);
+        }
+
+        if (state.animate) {
+          map.setZoom(17);
+          map.setCenter(pos);
+          applyInsetOffset();
+        }
+      }
+
+      // The top bar covers part of the WebView and the map container ends above
+      // the bottom panel (set in setInsets). Shift the center down by half the
+      // top inset so a focused pin sits in the visible middle of the screen.
+      function insetOffset() {
+        return -(Number(insets.top) / 2);
+      }
+
+      function applyInsetOffset() {
+        if (!map || !maps) return;
+        var offset = insetOffset();
+        if (Math.abs(offset) > 1) map.panBy(0, offset);
+      }
+
+      window.PFMap = {
+        init: function (apiKey, styleJson) {
+          if (initialized) return;
+          initialized = true;
+          var key = String(apiKey || '').trim();
+          if (!key) {
+            showError('Google Maps API key is missing.');
+            return;
+          }
+          var styles = [];
+          try {
+            styles = JSON.parse(styleJson || '[]');
+          } catch (e) {
+            styles = [];
+          }
+          loadMapsScript(key).then(function (loadedMaps) {
+            maps = loadedMaps;
+            map = new maps.Map(document.getElementById('map'), {
+              center: { lat: 22, lng: 10 },
+              zoom: 2,
+              styles: styles,
+              disableDefaultUI: true,
+              zoomControl: false,
+              mapTypeControl: false,
+              streetViewControl: false,
+              fullscreenControl: false,
+              gestureHandling: 'greedy',
+              clickableIcons: false,
+              backgroundColor: '#0b1220',
+              minZoom: 2,
+              maxZoom: 21
+            });
+            maps.event.addListenerOnce(map, 'idle', function () {
+              loaded = true;
+              mapReady = true;
+              hideError();
+              if (pending) applyState(pending);
+            });
+            maps.event.addListener(map, 'tilesloaded', function () {
+              loaded = true;
+              hideError();
+            });
+            if (window.ResizeObserver) {
+              var mapEl = document.getElementById('map');
+              new ResizeObserver(function () {
+                if (map && maps) maps.event.trigger(map, 'resize');
+              }).observe(mapEl);
+            }
+          }).catch(function (err) {
+            showError('Google Map could not load: ' +
+              (err && err.message ? err.message : 'network error'));
+          });
+          setTimeout(function () {
+            if (!loaded && !authFailed) {
+              showError('Google Map tiles did not load. Check internet and Maps JavaScript API access for this key.');
+            }
+          }, 12000);
+        },
+
+        showMarker: function (latitude, longitude, accuracy, animate) {
+          pending = {
+            lat: Number(latitude),
+            lng: Number(longitude),
+            accuracy: Number(accuracy),
+            animate: !!animate
+          };
+          if (map && maps && mapReady) applyState(pending);
+        },
+
+        clearMarker: function () {
+          pending = null;
+          if (map && maps && mapReady) applyState({ clear: true });
+        },
+
+        recenter: function (latitude, longitude) {
+          if (!map || !maps || !mapReady) return;
+          map.setZoom(17);
+          map.setCenter({ lat: Number(latitude), lng: Number(longitude) });
+          applyInsetOffset();
+        },
+
+        setInsets: function (top, bottom) {
+          insets.top = Number(top) || 0;
+          insets.bottom = Number(bottom) || 0;
+          var mapEl = document.getElementById('map');
+          if (mapEl) mapEl.style.bottom = Math.max(0, insets.bottom) + 'px';
+          if (map && maps) maps.event.trigger(map, 'resize');
+        },
+
+        resize: function () {
+          if (map && maps) maps.event.trigger(map, 'resize');
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

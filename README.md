@@ -13,10 +13,10 @@ back to sleep.
 > **Owner mobile app:** `android/owner` is a separate Android app, **PocketFinder Owner**
 > (`dev.pocketfinder.owner`, label `PocketFinder`). It is a dark, map-first owner dashboard for
 > Android that signs in to the same owner API (sign in / create account, device list, find phone,
-> location result, manual add device with claim code, settings and sign out). Its map uses the
-> Google Maps SDK for Android with a bundled dark style, so it needs Google Play services and a
-> Maps SDK for Android API key (restricted to the owner app's package + signing SHA-1). It does
-> not replace or modify the Compass agent.
+> location result, manual add device with claim code, settings and sign out). Its map is a
+> platform WebView running the Google Maps JavaScript API with the same key as the web dashboard
+> and a bundled dark style, so it needs Android System WebView and internet access (not Google
+> Play services). It does not replace or modify the Compass agent.
 
 ```
 React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTPS/ECDSA── Android agent
@@ -29,7 +29,7 @@ React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTP
 android/                 Kotlin apps (minSdk 26, target/compile 36), Gradle 8.13 / AGP 8.13.2
   app/src/main/java/dev/pocketfinder/   Compass agent source (no AndroidX UI, no OkHttp, no coroutines)
   app/src/main/java/dev/pocketfinder/CompassView.kt  magnetic compass dial (motion sensors, UI only)
-  owner/src/main/java/dev/pocketfinder/owner/  PocketFinder Owner dashboard app (platform Views + Google Maps SDK)
+  owner/src/main/java/dev/pocketfinder/owner/  PocketFinder Owner dashboard app (platform Views + Maps JS WebView)
   gradlew.ps1              release build using bootstrapped toolchain (or ANDROID_HOME); -Module app|owner
 backend/                 Node.js ESM backend
   src/                     Express app, config, crypto, routes, middleware, FCM wrapper
@@ -151,30 +151,34 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
 - Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
-- Owner app release APK builds successfully and measures **582,422 bytes (568.8 KiB)**; download
-  estimate **451,292 bytes**; one `classes.dex`, no native libraries; release-signed with the same
-  certificate (`418554bd…`) and v2 signature verified. The packaged
-  `dist/PocketFinder-Owner-1.0.2.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
-  versionCode 3, versionName 1.0.2, SHA-256
-  `a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2`) embeds
+- Owner app release APK builds successfully and measures **69,766 bytes (68.1 KiB)**; download
+  estimate **64,213 bytes**; one `classes.dex`, one HTML asset, no native libraries; release-signed
+  with the same certificate (`418554bd…`) and v2 signature verified. The packaged
+  `dist/PocketFinder-Owner-1.0.3.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
+  versionCode 4, versionName 1.0.3, SHA-256
+  `e0f55312d7afb1b9f33ab0b794f8bf37b3ae7f838a39bc64440bd7be3fab9efb`) embeds
   `https://pocket-tracker-yk2f.onrender.com` as its backend URL. Measurement transcript:
   [`docs/evidence/owner-apk-measurement.txt`](docs/evidence/owner-apk-measurement.txt). The owner
-  app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines —
-  plain `HttpURLConnection` + `JSONObject`) plus the Google Maps SDK for Android
-  (`play-services-maps:20.1.0`) with a dark JSON map style; the web-dashboard behaviours are
-  mirrored in the app (auth tabs, device picker, find + poll only while pending with transient
-  retries, fresh/cached accuracy-first result display, manual claim code sheet, settings with
-  backend health check and sign out). No FinderHub screenshots were provided, so the UI follows
-  general dark finder-app conventions rather than a pixel copy.
+  app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines
+  — plain `HttpURLConnection` + `JSONObject`) and a platform WebView map page
+  (`assets/owner_map.html`) that loads the Google Maps JavaScript API with the supplied web key
+  and the bundled dark JSON map style (`res/raw/map_style.json`); the Google Maps SDK for Android
+  and Play Services dependencies were removed. The web-dashboard behaviours are mirrored in the
+  app (auth tabs, device picker, find + poll only while pending with transient retries,
+  fresh/cached accuracy-first result display, manual claim code sheet, settings with backend
+  health check and sign out). No FinderHub screenshots were provided, so the UI follows general
+  dark finder-app conventions rather than a pixel copy.
 
 **NOT verified here — requires your hardware/accounts:**
 
 - No physical Android device or emulator was available: **no on-device testing** of Keystore key
   generation, runtime interop with the backend, FCM delivery while asleep, location acquisition
   time, battery drain, memory, OEM battery behaviour, or the PocketFinder Owner app's screens,
-  Google Maps tile loading/key authorization, auth/session flow, claim-code flow and find/poll
-  flow. Compatibility and
-  device-benchmark documents state expectations and provide reproducible procedures
+  Android WebView map rendering, auth/session flow, claim-code flow and find/poll flow. A desktop
+  headless-Chrome smoke test of the packaged `owner_map.html` with the supplied key and dark style
+  did render tiles, the pin and the accuracy circle; that is not a substitute for on-device
+  WebView verification. Compatibility and device-benchmark documents state expectations and
+  provide reproducible procedures
   ([`COMPATIBILITY.md`](docs/COMPATIBILITY.md), [`BENCHMARKING.md`](docs/BENCHMARKING.md)).
 - Real Firebase Cloud Messaging has not been exercised end-to-end on a device (no phone or
   emulator was available). The packaged APK embeds the real Firebase config and backend URL, but
@@ -197,14 +201,17 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   exemptions on its own.
 - **No Google Play services → no push.** Devices without GMS (recent Huawei/Honor, AOSP) cannot use
   FCM; there is no alternate push transport by design.
-- **Owner app needs Google Play services and a valid Maps API key.** The owner app draws its
-  basemap with the Google Maps SDK for Android, so devices without Google Play services get no
-  basemap, and the Google Cloud project must have billing enabled and **Maps SDK for Android**
-  enabled. The key must be allowed for package `dev.pocketfinder.owner` and signing SHA-1
-  `66:37:DE:E8:3D:E0:52:8C:DF:1B:FD:FA:90:B5:D0:1D:DA:BF:57:61` (use a separate Android key if the
-  dashboard's JS key is website-restricted). Coordinates, accuracy, age and **Open in Maps**
-  remain available in the panel even if tiles cannot load. The owner app is larger than Compass
-  because it bundles the Maps SDK and no longer targets the tiny-APK goal of the agent.
+- **Owner app map needs Android System WebView, internet and a valid Maps JavaScript API key.**
+  The owner app moved from the Google Maps SDK for Android to a platform WebView loading the
+  Google Maps JavaScript API, so it no longer depends on Google Play services for its map (the
+  device still needs an up-to-date Android System WebView and OpenGL ES 2.0). The Google Cloud
+  project must have **Maps JavaScript API** enabled for the key and billing in good standing;
+  keys restricted to Maps SDK for Android or blocked by HTTP-referrer rules may not authorize the
+  WebView. With the supplied project key, a desktop headless-Chrome test of the packaged map page
+  rendered tiles and overlays; the Android WebView path itself has not been tested on hardware.
+  Coordinates, accuracy, age and **Open in Maps** remain available in the panel even if tiles
+  cannot load. The owner app is now much smaller than Compass (69.7 KB) because it bundles no
+  Play Services/Maps SDK libraries.
 - **No app-level device delete/revoke UI.** A device that is reinstalled with a new installation id
   leaves its old entry until removed directly in the database.
 - The merged manifest contains Firebase/Play-Services library components (including a datatransport

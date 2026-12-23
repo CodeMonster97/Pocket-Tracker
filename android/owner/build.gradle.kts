@@ -14,8 +14,8 @@ val hasReleaseKeystore = keystoreProps.getProperty("storeFile") != null
 fun prop(name: String, default: String): String =
     (project.findProperty(name) as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: default
 
-// Maps SDK for Android key. It is a client-side key, not a secret; restrict it in
-// Google Cloud to this app's package name + signing SHA-1 and to "Maps SDK for Android".
+// Maps JavaScript API key used by the owner map WebView. It is a client-side key,
+// not a secret; restrict it in Google Cloud to the Maps JavaScript API.
 // Override with -PPF_GOOGLE_MAPS_API_KEY=... or the PF_GOOGLE_MAPS_API_KEY env var.
 val googleMapsApiKey: String =
     (project.findProperty("PF_GOOGLE_MAPS_API_KEY") as String?)?.trim()?.takeIf { it.isNotEmpty() }
@@ -32,15 +32,15 @@ android {
         applicationId = "dev.pocketfinder.owner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
 
         buildConfigField(
             "String",
             "OWNER_BACKEND_URL",
             q(prop("PF_BACKEND_URL", "https://pocket-tracker-yk2f.onrender.com"))
         )
-        manifestPlaceholders["MAPS_API_KEY"] = googleMapsApiKey
+        buildConfigField("String", "MAPS_API_KEY", q(googleMapsApiKey))
     }
 
     signingConfigs {
@@ -104,8 +104,4 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
-}
-
-dependencies {
-    implementation("com.google.android.gms:play-services-maps:20.1.0")
 }

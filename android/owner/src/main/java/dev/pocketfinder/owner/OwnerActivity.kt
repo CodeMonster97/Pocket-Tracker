@@ -1,5 +1,6 @@
 package dev.pocketfinder.owner
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -7,11 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -25,6 +22,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -35,6 +33,12 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -42,16 +46,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.Circle
-import com.google.android.gms.maps.model.CircleOptions
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
+import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * PocketFinder Owner: a dark, map-first owner dashboard for Android.
@@ -63,6 +59,10 @@ class OwnerActivity : Activity() {
 
     private enum class Sheet { NONE, DEVICES, ADD, SETTINGS }
     private enum class BannerKind { ERROR, WARN, INFO }
+
+    companion object {
+        private const val MAP_BASE_URL = "https://appassets.androidplatform.net/"
+    }
 
     private lateinit var root: FrameLayout
     private lateinit var api: ApiClient
@@ -109,10 +109,9 @@ class OwnerActivity : Activity() {
 
     // ---------------------------------------------------------------- main refs
 
-    private var mapView: MapView? = null
-    private var googleMap: GoogleMap? = null
-    private var marker: Marker? = null
-    private var accuracyCircle: Circle? = null
+    private var mapWebView: WebView? = null
+    private var mapPageReady = false
+    private var markerShown = false
     private var mapPadTop = -1
     private var mapPadBottom = -1
     private var devicePillHost: FrameLayout? = null
@@ -171,27 +170,17 @@ class OwnerActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        mapView?.onResume()
+        mapWebView?.onResume()
         ticker.start()
     }
 
     override fun onPause() {
         ticker.stop()
         if (resumed) {
-            mapView?.onPause()
+            mapWebView?.onPause()
         }
         resumed = false
         super.onPause()
-    }
-
-    override fun onLowMemory() {
-        super.onLowMemory()
-        mapView?.onLowMemory()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        mapView?.onSaveInstanceState(outState)
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -201,18 +190,20 @@ class OwnerActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Pause and destroy the current Google MapView and clear its overlay references. */
+    /** Stop the Google Maps JavaScript WebView and clear its references. */
     private fun releaseMap() {
-        mapView?.let {
-            if (resumed) it.onPause()
-            it.onDestroy()
+        mapWebView?.let { web ->
+            if (resumed) web.onPause()
+            web.stopLoading()
+            web.removeAllViews()
+            web.destroy()
         }
-        mapView = null
-        googleMap = null
-        marker = null
-        accuracyCircle = null
+        mapWebView = null
+        mapPageReady = false
+        markerShown = false
         mapPadTop = -1
         mapPadBottom = -1
+        lastLocatedKey = null
     }
 
     @Deprecated("Deprecated in Java")
@@ -226,7 +217,7 @@ class OwnerActivity : Activity() {
     }
 
     private fun onTick() {
-        if (mapView == null) return
+        if (mapWebView == null) return
         if (waiting) {
             panelElapsedText?.text = elapsedCopy()
         }
@@ -639,7 +630,7 @@ class OwnerActivity : Activity() {
     }
 
     private fun expireSession() {
-        if (mapView == null) return
+        if (mapWebView == null) return
         stopPolling()
         token = null
         email = ""
@@ -668,13 +659,54 @@ class OwnerActivity : Activity() {
         releaseMap()
         root.removeAllViews()
 
-        val map = MapView(this).apply {
-            onCreate(Bundle())
+        val web = WebView(this).apply {
             setBackgroundColor(Palette.BG_2)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    // Keep map clicks inside the map; never navigate the main frame away.
+                    return request?.isForMainFrame != false
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (view != null && mapWebView === view) initMapPage(view)
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
+                    if (message != null) {
+                        Log.d("PFMap", "${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                    }
+                    return true
+                }
+            }
+            setOnLongClickListener { true }
         }
-        mapView = map
+        mapWebView = web
+        mapPageReady = false
+        markerShown = false
+        mapPadTop = -1
+        mapPadBottom = -1
         lastLocatedKey = null
-        root.addView(map, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val html = try {
+            assets.open("owner_map.html").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            ""
+        }
+        if (html.isNotBlank()) {
+            web.loadDataWithBaseURL(MAP_BASE_URL, html, "text/html", "utf-8", null)
+        } else {
+            Log.e("PFMap", "owner_map.html is missing from APK assets")
+        }
 
         // Soft gradients so overlays stay readable over the map.
         val topFade = View(this).apply {
@@ -792,39 +824,37 @@ class OwnerActivity : Activity() {
         sheetHost = host
         root.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        if (resumed) map.onResume()
-        map.getMapAsync { gmap ->
-            // Ignore a late callback from a MapView that has already been released.
-            if (mapView !== map) return@getMapAsync
-            googleMap = gmap
-            configureMap(gmap)
-        }
         renderMain()
     }
 
-    private fun configureMap(map: GoogleMap) {
-        map.mapType = GoogleMap.MAP_TYPE_NORMAL
-        map.uiSettings.apply {
-            isMapToolbarEnabled = false
-            isZoomControlsEnabled = false
-            isCompassEnabled = false
-            isRotateGesturesEnabled = true
-            isTiltGesturesEnabled = false
-        }
-        try {
-            map.setMapStyle(MapStyleOptions.loadRawResourceStyle(this, R.raw.map_style))
+    private fun initMapPage(web: WebView) {
+        if (mapWebView !== web || mapPageReady) return
+        val styleJson = try {
+            resources.openRawResource(R.raw.map_style).bufferedReader().use { it.readText() }
         } catch (_: Exception) {
-            // Fall back to the standard Google base map if the style resource fails.
+            "[]"
         }
-        map.setMinZoomPreference(2f)
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(22.0, 10.0), 2.4f))
-        applyMapPadding()
+        mapPageReady = true
+        web.evaluateJavascript(
+            "window.PFMap && window.PFMap.init(" +
+                JSONObject.quote(BuildConfig.MAPS_API_KEY) + "," +
+                JSONObject.quote(styleJson) + ")",
+            null
+        )
         renderMap(selectedDevice())
         renderRecenter()
     }
 
+    private fun mapJs(script: String) {
+        val web = mapWebView ?: return
+        if (!mapPageReady) return
+        web.evaluateJavascript(script, null)
+    }
+
+    private fun jsNumber(value: Double): String = if (value.isFinite()) value.toString() else "0"
+
     private fun renderMain() {
-        if (mapView == null) return
+        if (mapWebView == null) return
         val dev = selectedDevice()
         renderPill(dev)
         renderPanel(dev)
@@ -1523,93 +1553,43 @@ class OwnerActivity : Activity() {
 
     // ---------------------------------------------------------------- map
 
-    /** Keep the Google logo/attribution and camera target out from under the overlays. */
+    /** Keep the camera target clear of the top bar and bottom panel in the map page. */
     private fun applyMapPadding() {
-        val map = googleMap ?: return
-        val top = dp(146)
-        val bottom = (panelScroll?.height?.takeIf { it > 0 } ?: dp(220)) + dp(28)
+        if (!mapPageReady) return
+        // WebView CSS pixels are density-independent pixels; convert Android px to dp.
+        val density = resources.displayMetrics.density
+        val top = (dp(146) / density).roundToInt()
+        val bottomPx = (panelScroll?.height?.takeIf { it > 0 } ?: dp(220)) + dp(28)
+        val bottom = (bottomPx / density).roundToInt()
         if (mapPadTop == top && mapPadBottom == bottom) return
         mapPadTop = top
         mapPadBottom = bottom
-        map.setPadding(dp(6), top, dp(6), bottom)
+        mapJs("window.PFMap && window.PFMap.setInsets(${jsNumber(top.toDouble())},${jsNumber(bottom.toDouble())})")
     }
 
     private fun renderMap(dev: Device?) {
-        val map = googleMap ?: return
+        if (mapWebView == null || !mapPageReady) return
         val req = viewState?.request
         val loc = viewState?.location
         val show = dev != null && !waiting && req?.status == "completed" && loc != null
         if (!show || loc == null || req == null || dev == null) {
-            if (marker != null || accuracyCircle != null) {
-                marker?.remove()
-                accuracyCircle?.remove()
-                marker = null
-                accuracyCircle = null
+            if (markerShown) {
+                mapJs("window.PFMap && window.PFMap.clearMarker()")
+                markerShown = false
             }
             lastLocatedKey = null
             return
         }
 
         val key = dev.id + ":" + req.id + ":" + loc.capturedAt
-        val pos = LatLng(loc.latitude, loc.longitude)
-        val radius = loc.accuracy.coerceAtLeast(5.0).coerceAtMost(5000.0)
-        if (marker == null) {
-            marker = map.addMarker(
-                MarkerOptions()
-                    .position(pos)
-                    .icon(BitmapDescriptorFactory.fromBitmap(makePinBitmap()))
-                    .anchor(0.5f, 0.92f)
-            )
-            accuracyCircle = map.addCircle(
-                CircleOptions()
-                    .center(pos)
-                    .radius(radius)
-                    .strokeColor(Palette.ACCENT.alpha(130))
-                    .strokeWidth(dpf(1.5f))
-                    .fillColor(Palette.ACCENT.alpha(38))
-            )
-        } else {
-            marker?.position = pos
-            accuracyCircle?.center = pos
-            accuracyCircle?.radius = radius
-        }
-        if (lastLocatedKey != key) {
-            lastLocatedKey = key
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(pos, 17f))
-        }
-    }
-
-    private fun makePinBitmap(): Bitmap {
-        val s = dp(50)
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val cx = s / 2f
-        val cy = s * 0.36f
-        val r = s * 0.25f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        paint.color = Palette.CYAN.alpha(60)
-        paint.style = Paint.Style.FILL
-        c.drawCircle(cx, cy, r + dpf(5f), paint)
-
-        val tail = Path().apply {
-            moveTo(cx - r * 0.86f, cy + r * 0.50f)
-            quadTo(cx - r * 0.20f, cy + r * 1.55f, cx, s * 0.93f)
-            quadTo(cx + r * 0.20f, cy + r * 1.55f, cx + r * 0.86f, cy + r * 0.50f)
-            close()
-        }
-        paint.color = Palette.ACCENT
-        c.drawPath(tail, paint)
-        c.drawCircle(cx, cy, r, paint)
-
-        paint.color = Palette.CYAN.alpha(110)
-        c.drawCircle(cx - r * 0.25f, cy - r * 0.28f, r * 0.42f, paint)
-        paint.color = Color.WHITE
-        c.drawCircle(cx, cy, r * 0.42f, paint)
-        paint.color = Palette.ACCENT
-        c.drawCircle(cx, cy, r * 0.18f, paint)
-
-        return bmp
+        val animate = lastLocatedKey != key
+        mapJs(
+            "window.PFMap && window.PFMap.showMarker(" +
+                jsNumber(loc.latitude) + "," + jsNumber(loc.longitude) + "," +
+                jsNumber(loc.accuracy) + "," + animate + ")"
+        )
+        markerShown = true
+        lastLocatedKey = key
     }
 
     private fun renderRecenter() {
@@ -1634,15 +1614,14 @@ class OwnerActivity : Activity() {
     }
 
     private fun recenterMap() {
-        val map = googleMap ?: return
         val loc = viewState?.location ?: return
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 17f))
+        mapJs("window.PFMap && window.PFMap.recenter(${jsNumber(loc.latitude)},${jsNumber(loc.longitude)})")
     }
 
     // ---------------------------------------------------------------- sheets
 
     private fun showSheet(kind: Sheet) {
-        if (mapView == null) return
+        if (mapWebView == null) return
         sheet = kind
         renderSheet()
         renderRecenter()
@@ -2178,7 +2157,7 @@ class OwnerActivity : Activity() {
     private fun loadDevices(preferId: String?) {
         val t = token ?: return
         loadingDevices = true
-        if (mapView != null) {
+        if (mapWebView != null) {
             renderPill(selectedDevice())
             if (devices.isEmpty()) {
                 renderPanel(null)
@@ -2193,7 +2172,7 @@ class OwnerActivity : Activity() {
                     return@me
                 }
                 errorText = Errors.explain(err.code, err.message)
-                if (mapView != null) renderMain()
+                if (mapWebView != null) renderMain()
                 return@me
             }
             if (me == null) {

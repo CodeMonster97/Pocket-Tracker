@@ -239,11 +239,15 @@ owner/src/main/java/dev/pocketfinder/owner/
   Errors.kt          error-code → human explanation map, ISO time/age formatting, 1 Hz Ticker
 ```
 
-- **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) plus
-  the Google Maps SDK for Android (`play-services-maps:20.1.0`: `MapView`/`GoogleMap`, `Marker`,
-  `Circle`) with a bundled dark JSON style (`res/raw/map_style.json`). The key is supplied to the
-  manifest as `com.google.android.geo.API_KEY`; the device needs Google Play services. Map padding
-  keeps the Google logo/attribution clear of the top bar and bottom panel.
+- **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) and a
+  platform `WebView` that loads the bundled `assets/owner_map.html` page using the **Google Maps
+  JavaScript API** with the supplied key and dark JSON style (`res/raw/map_style.json`). Marker
+  and accuracy circle are Google Maps JS overlays driven from `OwnerActivity` with
+  `evaluateJavascript`; the key is embedded in `BuildConfig.MAPS_API_KEY`, not a manifest
+  meta-data entry. The WebView loads only the bundled map page, disables file/content access and
+  mixed content, and blocks navigation away; no Google Play services or Play Services maps
+  dependency is required. Top/bottom overlay insets are sent to the page: the map container ends
+  above the bottom panel and the focused marker is shifted for the top bar.
   `usesCleartextTraffic="false"` and an `https://` URL check in `ApiClient` enforce HTTPS.
 - **State:** `DeviceView` (device + latest request + latest location) mirrors
   `GET /api/devices/:id/location`. Marker and accuracy circle are drawn only when the latest
@@ -257,10 +261,12 @@ owner/src/main/java/dev/pocketfinder/owner/
   shows the sign-in screen. Passwords are never stored.
 - **Configuration:** `PF_BACKEND_URL` → `BuildConfig.OWNER_BACKEND_URL` (default
   `https://pocket-tracker-yk2f.onrender.com`); release signing reuses `android/keystore.properties`
-  when present. `PF_GOOGLE_MAPS_API_KEY` (Gradle property or environment variable) → manifest
-  placeholder `MAPS_API_KEY` → `com.google.android.geo.API_KEY`; it must be authorized for package
-  `dev.pocketfinder.owner` + release SHA-1 and for the Maps SDK for Android. It does not use
-  `google-services.json` or `PF_COMMAND_PUBKEY_B64`.
+  when present. `PF_GOOGLE_MAPS_API_KEY` (Gradle property or environment variable) →
+  `BuildConfig.MAPS_API_KEY` (defaults to the supplied project key; also overridable with
+  `-MapsKey`/`-PPF_GOOGLE_MAPS_API_KEY`). It must be allowed for the **Maps JavaScript API** (the
+  same API as the dashboard); if API or HTTP-referrer restrictions are added to the key, verify
+  they permit the WebView map page. It does not use `google-services.json` or
+  `PF_COMMAND_PUBKEY_B64`.
 
 ## 7. Configuration knobs
 
@@ -282,10 +288,11 @@ dashboard shows coordinates and map links instead of an embedded map).
 
 Owner app (`android/owner/build.gradle.kts`): `PF_BACKEND_URL` → `BuildConfig` (default
 `https://pocket-tracker-yk2f.onrender.com`, must be HTTPS), and `PF_GOOGLE_MAPS_API_KEY` →
-manifest `com.google.android.geo.API_KEY` (Maps SDK for Android key; defaults to the project key
-supplied for this build, override with `-MapsKey`/`PF_GOOGLE_MAPS_API_KEY`). The dark basemap is
-rendered by Google Maps; the device needs Google Play services and the Cloud project needs
-billing + Maps SDK for Android enabled for that key.
+`BuildConfig.MAPS_API_KEY` (Maps JavaScript API key for the WebView map page; defaults to the
+project key supplied for this build, override with `-MapsKey`/`PF_GOOGLE_MAPS_API_KEY`). The dark
+basemap is rendered by Google Maps in a platform WebView; the device needs Android System WebView
+and internet, and the Cloud project needs the Maps JavaScript API enabled for that key (not Google
+Play services).
 
 ## 8. Error codes (shared vocabulary)
 

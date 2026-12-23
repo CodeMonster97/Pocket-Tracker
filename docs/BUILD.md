@@ -355,38 +355,40 @@ Notes:
 ## 3b. PocketFinder Owner app (`android/owner`)
 
 The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
-label `PocketFinder`, version 1.0.2 (versionCode 3). It is a dark, map-first owner dashboard that
+label `PocketFinder`, version 1.0.3 (versionCode 4). It is a dark, map-first owner dashboard that
 mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/auth/register`,
 `/api/auth/me`, `/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`,
 `/healthz`).
 
-- **UI:** platform framework Views only (no Compose, no AndroidX UI); map via the Google Maps SDK
-  for Android (`com.google.android.gms:play-services-maps:20.1.0`, `MapView` + `GoogleMap`) with a
-  bundled dark JSON style (`src/main/res/raw/map_style.json`). It needs Google Play services on
-  the device and a valid Maps SDK for Android API key. It is styled as a dark map-first finder app
-  with an auth screen (Sign in / Create account tabs, optional registration secret), floating
-  device pill, bottom panel (no device / ready / locating with elapsed time / result / failure),
-  recenter button, and bottom sheets for device picker, manual claim code and settings (account,
-  refresh, backend health, add device, sign out).
-- **Google Maps configuration:** the key is passed to the manifest as
-  `com.google.android.geo.API_KEY`. `android/owner/build.gradle.kts` defaults to the supplied key
-  and accepts an override via `-PPF_GOOGLE_MAPS_API_KEY=…`, the `PF_GOOGLE_MAPS_API_KEY`
-  environment variable, or `gradlew.ps1 -MapsKey …`. A client key is not a secret, but restrict it
-  in Google Cloud:
-  1. Enable **billing** on the Google Cloud project and enable **Maps SDK for Android** (the
-     dashboard's *Maps JavaScript API* is a separate API).
-  2. Prefer a **separate key** for Android if the dashboard key is website-restricted: create an
-     Android-restricted key for package `dev.pocketfinder.owner` and release signing SHA-1
-     `66:37:DE:E8:3D:E0:52:8C:DF:1B:FD:FA:90:B5:D0:1D:DA:BF:57:61`, restricted to **Maps SDK for
-     Android**.
-  3. Rebuild/reinstall with that key. The release key must be the same `android/keystore.properties`
-     key whose certificate produces this SHA-1; if the app is signed with a different key, use that
-     key's SHA-1 instead.
+- **UI:** platform framework Views only (no Compose, no AndroidX UI); the map is a platform
+  `WebView` (`android/owner/src/main/assets/owner_map.html`) that loads the **Google Maps
+  JavaScript API** with the supplied key and a bundled dark JSON style
+  (`src/main/res/raw/map_style.json`). Marker and accuracy circle are Google Maps JS overlays. It
+  needs Android System WebView and internet access, not Google Play services, and no longer
+  depends on `play-services-maps` or the Maps SDK for Android. It is styled as a dark map-first
+  finder app with an auth screen (Sign in / Create account tabs, optional registration secret),
+  floating device pill, bottom panel (no device / ready / locating with elapsed time / result /
+  failure), recenter button, and bottom sheets for device picker, manual claim code and settings
+  (account, refresh, backend health, add device, sign out).
+- **Google Maps configuration:** `android/owner/build.gradle.kts` bakes the key into
+  `BuildConfig.MAPS_API_KEY` (not the manifest; the APK has no `com.google.android.geo.API_KEY`
+  meta-data) and passes it to the map page after it loads. It defaults to the supplied key and
+  accepts an override via `-PPF_GOOGLE_MAPS_API_KEY=…`, the `PF_GOOGLE_MAPS_API_KEY`
+  environment variable, or `gradlew.ps1 -MapsKey …`. A client key is not a secret. This uses
+  the same **Maps JavaScript API** as the web dashboard; in Google Cloud:
+  1. Keep **Maps JavaScript API** enabled on the project (with billing in good standing).
+  2. If the key has API restrictions, allow **Maps JavaScript API**; a key restricted only to
+     **Maps SDK for Android** will not authorize this map.
+  3. If the key has HTTP-referrer restrictions, verify that the WebView origin is allowed or use
+     a separate browser key. Package/SHA-1 Android restrictions belong to the Maps SDK for
+     Android and are not used by this JavaScript API path.
+  4. Rebuild/reinstall with a new key if you change it.
 - **Configuration:** `PF_BACKEND_URL` (same Gradle property as Compass; default
   `https://pocket-tracker-yk2f.onrender.com`) is baked into `BuildConfig.OWNER_BACKEND_URL`. HTTPS
-  is required and cleartext traffic is disabled. `android/keystore.properties` is reused when
-  present; otherwise the release build falls back to the debug key. `google-services.json` is not
-  used by this module.
+  is required: cleartext traffic is disabled, the WebView disallows mixed content, disables file
+  and content access, and blocks top-level navigation away from the map page.
+  `android/keystore.properties` is reused when present; otherwise the release build falls back to
+  the debug key. `google-services.json` is not used by this module.
 - **Session:** the JWT and email are kept in app-private `SharedPreferences("owner_session")`
   (no password stored). A 401 clears the session and returns to the sign-in screen.
 - **Behaviour:** after sign-in it lists devices; selecting a device shows its latest stored
@@ -399,26 +401,26 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
 - **Build:**
   ```powershell
   pwsh -File android\gradlew.ps1 -Module owner
-  # with a different Android-restricted key:
-  pwsh -File android\gradlew.ps1 -Module owner -MapsKey "<your-android-maps-key>"
+  # with a different Maps JavaScript API key:
+  pwsh -File android\gradlew.ps1 -Module owner -MapsKey "<your-maps-js-key>"
   # or: cd android; .\gradlew.bat :owner:assembleRelease
   adb install -r android\owner\build\outputs\apk\release\owner-release.apk
   ```
   Output: `android\owner\build\outputs\apk\release\owner-release.apk`; packaged copy
-  `dist\PocketFinder-Owner-1.0.2.apk`. R8 minification and resource shrinking are enabled.
-  Measured release APK: **582,422 bytes** (download estimate 451,292 bytes), SHA-256
-  `a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2`; transcript in
+  `dist\PocketFinder-Owner-1.0.3.apk`. R8 minification and resource shrinking are enabled.
+  Measured release APK: **69,766 bytes** (download estimate 64,213 bytes), SHA-256
+  `e0f55312d7afb1b9f33ab0b794f8bf37b3ae7f838a39bc64440bd7be3fab9efb`; transcript in
   `docs/evidence/owner-apk-measurement.txt`.
 - **Not verified:** the owner app has not been run on a physical device or emulator (none was
-  available during this build), so its screens, Google map tiles, keyboard/inset behaviour, auth
-  flow, claim flow and polling flow are compile- and review-verified only. On 2026-12-23 the
-  supplied key's Google web endpoints responded inconsistently for this build: the Maps JavaScript
-  loader returned HTTP 200, Geocoding returned `REQUEST_DENIED` (billing not enabled), and Static
-  Maps returned HTTP 403 (API not activated). Until billing is enabled and **Maps SDK for Android**
-  is enabled/authorized for package `dev.pocketfinder.owner` + SHA-1
-  `66:37:DE:E8:3D:E0:52:8C:DF:1B:FD:FA:90:B5:D0:1D:DA:BF:57:61`, the in-app map will not render
-  tiles even though the APK contains the key and map code correctly. No FinderHub screenshots were
-  supplied; the design is inspired by finder-app conventions, not copied from FinderHub assets.
+  available during this build), so its screens, Android WebView map, keyboard/inset behaviour,
+  auth flow, claim flow and polling flow are compile- and review-verified only. A desktop
+  headless-Chrome smoke test of the packaged `owner_map.html` with the supplied key and dark style
+  rendered map tiles, the pin and accuracy circle at London; the base Google Maps JS loader also
+  returned HTTP 200. Geocoding still returned `REQUEST_DENIED` (billing not enabled on the project)
+  and Static Maps returned HTTP 403 (API not activated), so those unrelated web services remain
+  unavailable. None of this is proof of on-device Android WebView rendering. No FinderHub
+  screenshots were supplied; the design is inspired by finder-app conventions, not copied from
+  FinderHub assets.
 
 ---
 
@@ -436,10 +438,10 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
    `FGS_BLOCKED`, `REQUEST_EXPIRED`).
 6. Press **Find my phone** again — it should work; the phone stays dormant in between.
 
-7. (Optional owner app) Install `owner-release.apk` on a device with Google Play services, sign in
-   with the same owner account, confirm the dark Google map renders, tap **Find my phone**, and
-   confirm the marker/accuracy circle and fresh-timestamp result appear; check **Add device with
-   code** and **Sign out** in Settings.
+7. (Optional owner app) Install `owner-release.apk` on a device with Android System WebView and
+   internet, sign in with the same owner account, confirm the dark Google map renders, tap
+   **Find my phone**, and confirm the marker/accuracy circle and fresh-timestamp result appear;
+   check **Add device with code** and **Sign out** in Settings.
 
 If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
 `COMPATIBILITY.md`.

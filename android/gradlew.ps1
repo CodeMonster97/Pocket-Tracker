@@ -5,7 +5,7 @@
 param(
     [ValidateSet('app', 'owner')]
     [string]$Module = 'app',
-    # Optional Google Maps SDK for Android key for the owner module.
+    # Optional Google Maps JavaScript API key for the owner WebView map.
     [string]$MapsKey = ''
 )
 $ErrorActionPreference = 'Stop'
