@@ -25,7 +25,7 @@ headers or tokens.
 | Attacker | Goal | Mitigation |
 | --- | --- | --- |
 | Network attacker (passive/active) | read location, inject commands | HTTPS only: the app rejects non-`https://` backend URLs (`CONFIG` error), `android:usesCleartextTraffic="false"`, commands are ECDSA-signed, device requests are ECDSA-signed over method+path+body hash, all secrets travel in headers/body over TLS. No certificate pinning is implemented (see §7). |
-| Random internet user | query devices, trigger lookups, claim devices | All owner endpoints require a JWT (`/api/auth/*` issues it). Wrong password → 401. Cross-owner access → 404 `DEVICE_NOT_FOUND`. Claiming with a code requires a JWT **and** a valid unexpired claim code. With the default single-owner auto-claim, enrollment itself binds a new device to the owner account (see §4) — IP rate limits on enrollment (60/15 min) limit abuse. Registration is closed after the first owner unless `REGISTRATION_SECRET` is set. |
+| Random internet user | query devices, trigger lookups, claim or remove devices | All owner endpoints require a JWT (`/api/auth/*` issues it). Wrong password → 401. Cross-owner access (including `DELETE /api/devices/:deviceId`) → 404 `DEVICE_NOT_FOUND`. Claiming with a code requires a JWT **and** a valid unexpired claim code. With the default single-owner auto-claim, enrollment itself binds a new device to the owner account (see §4) — IP rate limits on enrollment (60/15 min) limit abuse. Registration is closed after the first owner unless `REGISTRATION_SECRET` is set. |
 | Malicious FCM sender / compromised push channel | make phones report location | Commands must carry a valid signature from the backend command key (`CommandVerifier`), match `device_id`, be `FIND_DEVICE`, v1, within `[issued_at − 60 s, expires_at]`, with lifetime ≤ 300 s, and have an unseen `request_id`/`nonce` (replay cache in `Prefs`). Anything else is rejected with **no** location acquisition. FCM payloads contain no secrets. |
 | Replay of a captured device request | submit a location twice / forge | `PFREQ1` covers method, path, device id, millisecond timestamp, nonce and SHA-256 of the raw body; timestamp window ±120 s; each `(device_id, nonce)` is inserted once in `device_nonces` (replay → 401). The signed path is the full request path without query string (`req.originalUrl.split('?')[0]`). |
 | Replay of a captured push | re-trigger acquisition | `request_id`/`nonce` replay cache on the phone (`Prefs.markSeen`) + command expiry + server marks the request completed so `/location-response` is idempotent rather than creating new rows. |
@@ -73,7 +73,12 @@ Design choices:
    `pending_claim` with an 8-char code valid 15 minutes (hash stored, not plaintext). The owner
    signs in to the dashboard and posts the code to `POST /api/devices/claim`; it is matched by hash
    with `claim_code_expires_at > now` and `user_id IS NULL`, then cleared.
-3. Only the owner (`devices.user_id = req.user.id`) can list, find, or read that device.
+3. Only the owner (`devices.user_id = req.user.id`) can list, find, read, or remove that device.
+4. The owner can hard-delete an owned device via `DELETE /api/devices/:deviceId` (owner JWT and
+   `user_id` scope; unknown, revoked, or another owner's id → 404 `DEVICE_NOT_FOUND`). Foreign
+   keys cascade to its `location_requests`, `device_locations` and `device_nonces`, erasing stored
+   history and making old device signatures fail. The phone is not contacted or wiped; with
+   auto-claim on, opening Compass again re-enrolls it under a new device id.
 
 Operational flags and their risks:
 
@@ -107,6 +112,8 @@ Operational flags and their risks:
 
 - Only the newest `LOCATION_HISTORY_LIMIT` (default **10**) location rows per device are kept;
   older rows are deleted in the same transaction as a new upload.
+- Removing a device deletes its row and all of its requests, stored locations and nonces
+  immediately via foreign-key cascade (no tombstone or breadcrumb trail is kept).
 - Location requests older than 30 days are deleted lazily on successful upload.
 - Request nonces are pruned opportunistically after 15 minutes.
 - Nothing is stored on the phone beyond the last result summary (internal prefs; not shown in the
@@ -156,7 +163,10 @@ Operational flags and their risks:
 - **Physical device security.** A person holding an unlocked phone can open Compass and see the
   compass dial and the settings button; the minimal 1.0.6+ UI displays no location results, claim
   codes or account details. While the app stays installed with permissions granted, the owner can
-  still locate the phone, so lock it and revoke device access in the dashboard if it is lost.
+  still locate the phone, so lock it and remove the device from the device picker in the
+  PocketFinder Owner app if it is lost. Removal is server-side only (it does not wipe or disable
+  the Compass install), and with auto-claim on a phone that opens Compass again re-enrolls as a
+  fresh device; the web dashboard has no delete control yet.
 - **Motion sensors are used only by the foreground compass UI.** `CompassView` reads the
   orientation sensors (`TYPE_ROTATION_VECTOR`, or accelerometer + magnetometer fallback) strictly
   between `SetupActivity.onResume` and `onPause` to rotate the dial. It stores no sensor data and

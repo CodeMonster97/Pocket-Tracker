@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
  */
 class OwnerActivity : Activity() {
 
-    private enum class Sheet { NONE, DEVICES, ADD, SETTINGS }
+    private enum class Sheet { NONE, DEVICES, ADD, SETTINGS, REMOVE }
     private enum class BannerKind { ERROR, WARN, INFO }
 
     companion object {
@@ -120,6 +120,7 @@ class OwnerActivity : Activity() {
     private var panelContent: LinearLayout? = null
     private var sheetHost: FrameLayout? = null
     private var sheet: Sheet = Sheet.NONE
+    private var removeTargetId: String? = null
     private var lastLocatedKey: String? = null
 
     private var panelAgeText: TextView? = null
@@ -203,6 +204,7 @@ class OwnerActivity : Activity() {
         markerShown = false
         mapPadTop = -1
         mapPadBottom = -1
+        removeTargetId = null
         lastLocatedKey = null
     }
 
@@ -237,6 +239,7 @@ class OwnerActivity : Activity() {
         polling = false
         authNotice = notice
         sheet = Sheet.NONE
+        removeTargetId = null
         sheetHost?.removeAllViews()
         sheetHost?.visibility = View.GONE
         sheetHost = null
@@ -654,13 +657,14 @@ class OwnerActivity : Activity() {
         polling = false
         errorText = null
         sheet = Sheet.NONE
+        removeTargetId = null
 
         clearAuthRefs()
         releaseMap()
         root.removeAllViews()
 
         val web = WebView(this).apply {
-            setBackgroundColor(Palette.BG_2)
+            setBackgroundColor(Color.parseColor("#EEF1F6"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -1622,6 +1626,7 @@ class OwnerActivity : Activity() {
 
     private fun showSheet(kind: Sheet) {
         if (mapWebView == null) return
+        if (kind != Sheet.REMOVE) removeTargetId = null
         sheet = kind
         renderSheet()
         renderRecenter()
@@ -1638,6 +1643,7 @@ class OwnerActivity : Activity() {
     private fun closeSheet() {
         val host = sheetHost ?: return
         sheet = Sheet.NONE
+        removeTargetId = null
         host.animate().cancel()
         host.removeAllViews()
         host.visibility = View.GONE
@@ -1684,6 +1690,7 @@ class OwnerActivity : Activity() {
             Sheet.DEVICES -> buildDevicesSheet(inner)
             Sheet.ADD -> buildAddSheet(inner)
             Sheet.SETTINGS -> buildSettingsSheet(inner)
+            Sheet.REMOVE -> buildRemoveSheet(inner)
             Sheet.NONE -> Unit
         }
 
@@ -1804,6 +1811,27 @@ class OwnerActivity : Activity() {
                     )
                     row.addView(check, LinearLayout.LayoutParams(dp(28), dp(28)))
                 }
+                val remove = FrameLayout(this).apply {
+                    background = ripple(
+                        rounded(Palette.RED.alpha(24), 12f, Palette.RED.alpha(70)),
+                        Palette.RED.alpha(60)
+                    )
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Remove ${d.displayName}"
+                    setOnClickListener {
+                        removeTargetId = d.id
+                        showSheet(Sheet.REMOVE)
+                    }
+                }
+                remove.addView(
+                    iconView(R.drawable.ic_delete, Palette.RED, 17),
+                    FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER)
+                )
+                row.addView(
+                    remove,
+                    LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(8) }
+                )
                 inner.addView(
                     row,
                     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
@@ -1821,6 +1849,150 @@ class OwnerActivity : Activity() {
             ) { showSheet(Sheet.ADD) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         )
+    }
+
+    private fun buildRemoveSheet(inner: LinearLayout) {
+        val target = devices.firstOrNull { it.id == removeTargetId }
+        if (target == null) {
+            buildSheetHeader(inner, "Remove device", null)
+            inner.addView(space(this, 12))
+            inner.addView(
+                bannerView("That phone is no longer linked to your account.", BannerKind.WARN),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            )
+            inner.addView(
+                pillButton(
+                    "Close",
+                    { closeSheet() },
+                    gradient = null,
+                    fill = Palette.SURFACE_2,
+                    textColor = Palette.TEXT_2,
+                    stroke = Palette.BORDER,
+                    heightDp = 48,
+                    radiusDp = 15f,
+                    sizeSp = 14f
+                ),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) }
+            )
+            return
+        }
+
+        buildSheetHeader(inner, "Remove device?", target.displayName)
+        inner.addView(space(this, 12))
+        inner.addView(
+            bannerView(
+                "This unlinks the phone from your account and deletes its stored locations and lookup history. The phone can link again when Compass is opened.",
+                BannerKind.WARN
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        )
+
+        val errorView = TextView(this).apply {
+            text = ""
+            style(12.5f, Color.parseColor("#FCA5A5"))
+            setLineSpacing(dpf(2f), 1f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(Palette.RED.alpha(28), 12f, Palette.RED.alpha(90))
+            visibility = View.GONE
+        }
+        inner.addView(
+            errorView,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+        )
+
+        val removeBtn = pillButton(
+            "Remove device",
+            {},
+            gradient = null,
+            fill = Palette.RED.alpha(34),
+            textColor = Color.parseColor("#FCA5A5"),
+            stroke = Palette.RED.alpha(150),
+            iconRes = R.drawable.ic_delete,
+            iconTint = Palette.RED,
+            heightDp = 52,
+            radiusDp = 16f,
+            sizeSp = 15f
+        )
+        val removeLabel = buttonLabel(removeBtn)
+        inner.addView(
+            removeBtn,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) }
+        )
+
+        val cancelBtn = pillButton(
+            "Cancel",
+            { closeSheet() },
+            gradient = null,
+            fill = Palette.SURFACE_2,
+            textColor = Palette.TEXT_2,
+            stroke = Palette.BORDER,
+            heightDp = 48,
+            radiusDp = 15f,
+            sizeSp = 14f
+        )
+        inner.addView(
+            cancelBtn,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+        )
+
+        var busy = false
+        fun setBusy(b: Boolean) {
+            busy = b
+            removeBtn.isEnabled = !b
+            removeBtn.isClickable = !b
+            cancelBtn.isEnabled = !b
+            cancelBtn.isClickable = !b
+            removeBtn.alpha = if (b) 0.65f else 1f
+            cancelBtn.alpha = if (b) 0.65f else 1f
+            removeLabel?.text = if (b) "Removing…" else "Remove device"
+        }
+
+        removeBtn.setOnClickListener {
+            if (busy) return@setOnClickListener
+            val t = token
+            if (t == null) {
+                errorView.text = "Your session has expired. Sign in again."
+                errorView.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            errorView.visibility = View.GONE
+            setBusy(true)
+            val removedId = target.id
+            api.removeDevice(t, removedId) { ok, err ->
+                if (isFinishing || isDestroyed) return@removeDevice
+                if (err?.status == 401) {
+                    expireSession()
+                    return@removeDevice
+                }
+                if (err != null || ok != true) {
+                    setBusy(false)
+                    errorView.text = if (err != null) {
+                        Errors.explain(err.code, err.message)
+                    } else {
+                        "Could not remove the device. Try again."
+                    }
+                    errorView.visibility = View.VISIBLE
+                    return@removeDevice
+                }
+                closeSheet()
+                val wasSelected = selectedId == removedId
+                devices.removeAll { it.id == removedId }
+                if (wasSelected) {
+                    stopPolling()
+                    finding = false
+                    polling = false
+                    selectedId = devices.firstOrNull()?.id
+                    viewState = null
+                    lastLocatedKey = null
+                    errorText = null
+                    waitingStartedAt = 0L
+                    selectedId?.let { loadView(it) }
+                    renderMain()
+                }
+                Toast.makeText(this, "Device removed", Toast.LENGTH_SHORT).show()
+                loadDevices(preferId = selectedId)
+            }
+        }
     }
 
     private fun buildAddSheet(inner: LinearLayout) {

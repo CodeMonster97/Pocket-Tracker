@@ -89,6 +89,17 @@ export function ownerApiRouter({ config, db, now, fcm }) {
     return res.json({ devices: rows.rows.map(serializeDevice) });
   });
 
+  // ---------------------------------------------------------- remove device
+  router.delete('/:deviceId', requireUser, async (req, res) => {
+    // Cascades to location_requests, device_locations and device_nonces.
+    const removed = await db.one(
+      'DELETE FROM devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id',
+      [req.params.deviceId, req.user.id]
+    );
+    if (!removed) return fail(res, 404, 'DEVICE_NOT_FOUND', 'No such device');
+    return res.json({ ok: true, device_id: removed.id });
+  });
+
   // ------------------------------------------------------------ request find
   router.post('/:deviceId/find', requireUser, async (req, res) => {
     const device = await ownedDevice(req.user.id, req.params.deviceId);

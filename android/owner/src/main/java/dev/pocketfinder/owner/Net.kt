@@ -176,6 +176,11 @@ class ApiClient(private val baseUrl: String) {
         }, cb)
     }
 
+    fun removeDevice(token: String, deviceId: String, cb: (Boolean?, ApiError?) -> Unit) {
+        val path = "/api/devices/${Uri.encode(deviceId)}"
+        call("DELETE", path, null, token, { j -> j.optBoolean("ok", false) }, cb)
+    }
+
     fun health(cb: (String?, ApiError?) -> Unit) {
         call("GET", "/healthz", null, null, { j ->
             if (j.optBoolean("ok", false)) {

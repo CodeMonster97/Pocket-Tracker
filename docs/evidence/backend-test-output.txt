@@ -3,123 +3,129 @@ TAP version 13
     # Subtest: reports health without leaking configuration
     ok 1 - reports health without leaking configuration
       ---
-      duration_ms: 74.2071
+      duration_ms: 152.1524
       type: 'test'
       ...
     # Subtest: rejects malformed JSON and unknown routes cleanly
     ok 2 - rejects malformed JSON and unknown routes cleanly
       ---
-      duration_ms: 54.7079
+      duration_ms: 57.9725
       type: 'test'
       ...
     # Subtest: guards every sensitive endpoint with authentication
     ok 3 - guards every sensitive endpoint with authentication
       ---
-      duration_ms: 17.7475
+      duration_ms: 60.0375
       type: 'test'
       ...
     # Subtest: bootstraps the first owner account, then closes open registration
     ok 4 - bootstraps the first owner account, then closes open registration
       ---
-      duration_ms: 165.8972
+      duration_ms: 185.5551
       type: 'test'
       ...
     # Subtest: logs in with case-insensitive email and rejects wrong passwords
     ok 5 - logs in with case-insensitive email and rejects wrong passwords
       ---
-      duration_ms: 445.4223
+      duration_ms: 486.3916
       type: 'test'
       ...
     # Subtest: enrolls a device once and rotates the claim code without duplicating it
     ok 6 - enrolls a device once and rotates the claim code without duplicating it
       ---
-      duration_ms: 34.6356
+      duration_ms: 29.1441
       type: 'test'
       ...
     # Subtest: requires the correct claim code and binds the device to one owner
     ok 7 - requires the correct claim code and binds the device to one owner
       ---
-      duration_ms: 23.028
+      duration_ms: 24.9666
       type: 'test'
       ...
     # Subtest: refuses cross-owner access
     ok 8 - refuses cross-owner access
       ---
-      duration_ms: 298.7408
+      duration_ms: 324.0938
       type: 'test'
       ...
     # Subtest: authenticates device requests with ECDSA, rejects replays, and updates tokens
     ok 9 - authenticates device requests with ECDSA, rejects replays, and updates tokens
       ---
-      duration_ms: 17.3458
+      duration_ms: 23.8334
       type: 'test'
       ...
     # Subtest: sends a signed, high-priority, data-only FCM command and rate limits lookups
     ok 10 - sends a signed, high-priority, data-only FCM command and rate limits lookups
       ---
-      duration_ms: 30.2676
+      duration_ms: 24.8853
       type: 'test'
       ...
     # Subtest: records a signed failure report from the device and shows it to the owner
     ok 11 - records a signed failure report from the device and shows it to the owner
       ---
-      duration_ms: 17.6183
+      duration_ms: 23.245
       type: 'test'
       ...
     # Subtest: stores a fresh location, flags cached fixes, and is idempotent on retries
     ok 12 - stores a fresh location, flags cached fixes, and is idempotent on retries
       ---
-      duration_ms: 25.8614
+      duration_ms: 29.6492
       type: 'test'
       ...
     # Subtest: rejects late results after the request and grace period expire
     ok 13 - rejects late results after the request and grace period expire
       ---
-      duration_ms: 12.8334
+      duration_ms: 11.9213
       type: 'test'
       ...
     # Subtest: validates response payloads strictly
     ok 14 - validates response payloads strictly
       ---
-      duration_ms: 49.7381
+      duration_ms: 49.8354
       type: 'test'
       ...
     # Subtest: retains only the configured number of fixes per device
     ok 15 - retains only the configured number of fixes per device
       ---
-      duration_ms: 56.1702
+      duration_ms: 58.7795
       type: 'test'
       ...
     # Subtest: handles invalid FCM tokens, marks the device unreachable, and recovers on token update
     ok 16 - handles invalid FCM tokens, marks the device unreachable, and recovers on token update
       ---
-      duration_ms: 20.7738
+      duration_ms: 23.6359
       type: 'test'
       ...
     # Subtest: supports single-owner auto-claim and clears ownership when the device key rotates
     ok 17 - supports single-owner auto-claim and clears ownership when the device key rotates
       ---
-      duration_ms: 56.9615
+      duration_ms: 33.9308
       type: 'test'
       ...
     # Subtest: auto-binds new devices to the first account by default when OWNER_EMAIL is unset
     ok 18 - auto-binds new devices to the first account by default when OWNER_EMAIL is unset
       ---
-      duration_ms: 28.8995
+      duration_ms: 23.789
       type: 'test'
       ...
-    1..18
+    # Subtest: removes an owned device, its history and its access
+    ok 19 - removes an owned device, its history and its access
+      ---
+      duration_ms: 47.5544
+      type: 'test'
+      ...
+    1..19
 ok 1 - PocketFinder backend
   ---
-  duration_ms: 8546.4151
+  duration_ms: 10087.5737
   type: 'suite'
   ...
 1..1
-# tests 18
+# tests 19
 # suites 1
-# pass 18
+# pass 19
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 9789.9594
+# duration_ms 11390.1253

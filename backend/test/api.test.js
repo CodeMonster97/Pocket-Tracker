@@ -95,6 +95,7 @@ describe('PocketFinder backend', () => {
       ['GET', '/api/devices'],
       ['GET', '/api/auth/me'],
       ['POST', '/api/devices/claim'],
+      ['DELETE', '/api/devices/dev_000000000000000000000000'],
       ['POST', '/api/devices/dev_000000000000000000000000/find'],
       ['GET', '/api/devices/dev_000000000000000000000000/location'],
       ['GET', '/api/devices/dev_000000000000000000000000/status'],
@@ -265,6 +266,7 @@ describe('PocketFinder backend', () => {
     assert.deepEqual(list.json.devices, []);
 
     for (const [method, path] of [
+      ['DELETE', `/api/devices/${sim.deviceId}`],
       ['POST', `/api/devices/${sim.deviceId}/find`],
       ['GET', `/api/devices/${sim.deviceId}/location`],
       ['GET', `/api/devices/${sim.deviceId}/status`],
@@ -616,5 +618,65 @@ describe('PocketFinder backend', () => {
     } finally {
       await new Promise((resolve) => server3.close(resolve));
     }
+  });
+
+  it('removes an owned device, its history and its access', async () => {
+    const extra = new DeviceSim(base, now);
+    const reg = await extra.register({ fcmToken: 'fcm-remove-1' });
+    assert.equal(reg.status, 200);
+    const claimed = await httpJson(base, 'POST', '/api/devices/claim', {
+      token: ownerToken,
+      body: { claim_code: reg.json.claim_code },
+    });
+    assert.equal(claimed.status, 200);
+    const deviceId = extra.deviceId;
+
+    // Give the device one completed lookup with a stored location.
+    const find = await httpJson(base, 'POST', `/api/devices/${deviceId}/find`, { token: ownerToken });
+    assert.equal(find.status, 202);
+    const responded = await extra.respond(find.json.request_id, { location: fixNow() });
+    assert.equal(responded.status, 200);
+
+    const removed = await httpJson(base, 'DELETE', `/api/devices/${deviceId}`, { token: ownerToken });
+    assert.equal(removed.status, 200);
+    assert.deepEqual(removed.json, { ok: true, device_id: deviceId });
+
+    const list = await httpJson(base, 'GET', '/api/devices', { token: ownerToken });
+    assert.equal(list.status, 200);
+    assert.equal(list.json.devices.some((d) => d.id === deviceId), false);
+
+    for (const path of [`/api/devices/${deviceId}/location`, `/api/devices/${deviceId}/status`]) {
+      const gone = await httpJson(base, 'GET', path, { token: ownerToken });
+      assert.equal(gone.status, 404);
+      assert.equal(gone.json.error.code, 'DEVICE_NOT_FOUND');
+    }
+    const goneFind = await httpJson(base, 'POST', `/api/devices/${deviceId}/find`, { token: ownerToken });
+    assert.equal(goneFind.status, 404);
+    assert.equal(goneFind.json.error.code, 'DEVICE_NOT_FOUND');
+
+    const signed = await extra.signed('GET', '/api/devices/me');
+    assert.equal(signed.status, 401);
+    assert.equal(signed.json.error.code, 'UNAUTHORIZED');
+
+    for (const [table, column] of [
+      ['devices', 'id'],
+      ['location_requests', 'device_id'],
+      ['device_locations', 'device_id'],
+      ['device_nonces', 'device_id'],
+    ]) {
+      const row = await db.one(`SELECT count(*)::int AS n FROM ${table} WHERE ${column} = $1`, [deviceId]);
+      assert.equal(row.n, 0, `${table} rows removed`);
+    }
+
+    const again = await httpJson(base, 'DELETE', `/api/devices/${deviceId}`, { token: ownerToken });
+    assert.equal(again.status, 404);
+    assert.equal(again.json.error.code, 'DEVICE_NOT_FOUND');
+
+    // The same installation can enroll again as a fresh, unclaimed device.
+    const reenroll = await extra.register({ installationId: extra.installationId, fcmToken: 'fcm-remove-2' });
+    assert.equal(reenroll.status, 200);
+    assert.notEqual(reenroll.json.device_id, deviceId);
+    assert.equal(reenroll.json.claimed, false);
+    assert.equal(reenroll.json.registration_status, 'pending_claim');
   });
 });

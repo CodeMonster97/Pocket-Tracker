@@ -186,7 +186,7 @@ Use the same URL for `DATABASE_URL` on Render and for running `npm run migrate` 
 ### Tests and benchmark
 
 ```powershell
-npm test                                    # 18 tests against a throwaway embedded PostgreSQL
+npm test                                    # 19 tests against a throwaway embedded PostgreSQL
 npm run bench                               # loopback micro-benchmark (prints to stdout)
 # From repo root, if piping `npm test` hangs in PowerShell:
 pwsh -File scripts/run-backend-tests.ps1 -Reporter tap
@@ -355,21 +355,23 @@ Notes:
 ## 3b. PocketFinder Owner app (`android/owner`)
 
 The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
-label `PocketFinder`, version 1.0.3 (versionCode 4). It is a dark, map-first owner dashboard that
-mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/auth/register`,
-`/api/auth/me`, `/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`,
-`/healthz`).
+label `PocketFinder`, version 1.0.4 (versionCode 5). It is a map-first owner dashboard with a
+light map and dark overlay chrome that mirrors the web dashboard against the same backend
+(`/api/auth/login`, `/api/auth/register`, `/api/auth/me`, `/api/devices`, `/api/devices/:id/find`,
+`/api/devices/:id/location`, `/api/devices/:id/status`, `DELETE /api/devices/:id`,
+`/api/devices/claim`, `/healthz`).
 
 - **UI:** platform framework Views only (no Compose, no AndroidX UI); the map is a platform
   `WebView` (`android/owner/src/main/assets/owner_map.html`) that loads the **Google Maps
-  JavaScript API** with the supplied key and a bundled dark JSON style
+  JavaScript API** with the supplied key and a bundled light JSON style
   (`src/main/res/raw/map_style.json`). Marker and accuracy circle are Google Maps JS overlays. It
   needs Android System WebView and internet access, not Google Play services, and no longer
-  depends on `play-services-maps` or the Maps SDK for Android. It is styled as a dark map-first
-  finder app with an auth screen (Sign in / Create account tabs, optional registration secret),
-  floating device pill, bottom panel (no device / ready / locating with elapsed time / result /
-  failure), recenter button, and bottom sheets for device picker, manual claim code and settings
-  (account, refresh, backend health, add device, sign out).
+  depends on `play-services-maps` or the Maps SDK for Android. The dark overlay UI has an auth
+  screen (Sign in / Create account tabs, optional registration secret), floating device pill,
+  bottom panel (no device / ready / locating with elapsed time / result / failure), recenter
+  button, and bottom sheets for the device picker (row tap selects, trash control opens a
+  remove-device confirmation), manual claim code and settings (account, refresh, backend health,
+  add device, sign out).
 - **Google Maps configuration:** `android/owner/build.gradle.kts` bakes the key into
   `BuildConfig.MAPS_API_KEY` (not the manifest; the APK has no `com.google.android.geo.API_KEY`
   meta-data) and passes it to the map page after it loads. It defaults to the supplied key and
@@ -397,7 +399,15 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
   1 s only while the request is `pending`, retrying transient network/5xx errors up to 10 times,
   and stops on completion/failure/expiry. Old coordinates are hidden while a lookup is waiting or
   after a failure; cached or older-request positions are clearly labelled as such. Manual claim
-  codes use the same 8-character format (`A-HJ-NP-Z2-9`).
+  codes use the same 8-character format (`A-HJ-NP-Z2-9`). **Remove device** (trash icon on a
+  device-picker row) opens a confirmation sheet explaining that the phone is unlinked and its
+  stored locations and lookup history are deleted; confirming calls `DELETE /api/devices/:id`,
+  stops polling and clears the map/selection if that device was selected (falling back to the
+  next device), refreshes the device list, and shows the backend error inline on failure. The
+  backend route requires the owner JWT, matches only `user_id = req.user.id AND revoked_at IS NULL`
+  (otherwise 404 `DEVICE_NOT_FOUND`), hard-deletes the device row, and relies on `ON DELETE
+  CASCADE` to remove its `location_requests`, `device_locations` and `device_nonces`. A removed
+  or reinstalled phone can enroll again as a new device; the removal is server-side only.
 - **Build:**
   ```powershell
   pwsh -File android\gradlew.ps1 -Module owner
@@ -407,16 +417,17 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
   adb install -r android\owner\build\outputs\apk\release\owner-release.apk
   ```
   Output: `android\owner\build\outputs\apk\release\owner-release.apk`; packaged copy
-  `dist\PocketFinder-Owner-1.0.3.apk`. R8 minification and resource shrinking are enabled.
-  Measured release APK: **69,766 bytes** (download estimate 64,213 bytes), SHA-256
-  `e0f55312d7afb1b9f33ab0b794f8bf37b3ae7f838a39bc64440bd7be3fab9efb`; transcript in
+  `dist\PocketFinder-Owner-1.0.4.apk`. R8 minification and resource shrinking are enabled.
+  Measured release APK: **71,994 bytes** (download estimate 66,380 bytes), SHA-256
+  `c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a`; transcript in
   `docs/evidence/owner-apk-measurement.txt`.
 - **Not verified:** the owner app has not been run on a physical device or emulator (none was
   available during this build), so its screens, Android WebView map, keyboard/inset behaviour,
-  auth flow, claim flow and polling flow are compile- and review-verified only. A desktop
-  headless-Chrome smoke test of the packaged `owner_map.html` with the supplied key and dark style
-  rendered map tiles, the pin and accuracy circle at London; the base Google Maps JS loader also
-  returned HTTP 200. Geocoding still returned `REQUEST_DENIED` (billing not enabled on the project)
+  auth flow, claim flow, find/poll flow and remove-device flow are compile- and review-verified
+  only. The backend removal route is covered by integration tests. A desktop headless-Chrome
+  smoke test of the packaged `owner_map.html` with the supplied key and light style rendered map
+  tiles, the pin and accuracy circle at London; the base Google Maps JS loader also returned
+  HTTP 200. Geocoding still returned `REQUEST_DENIED` (billing not enabled on the project)
   and Static Maps returned HTTP 403 (API not activated), so those unrelated web services remain
   unavailable. None of this is proof of on-device Android WebView rendering. No FinderHub
   screenshots were supplied; the design is inspired by finder-app conventions, not copied from
@@ -439,9 +450,10 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
 6. Press **Find my phone** again — it should work; the phone stays dormant in between.
 
 7. (Optional owner app) Install `owner-release.apk` on a device with Android System WebView and
-   internet, sign in with the same owner account, confirm the dark Google map renders, tap
+   internet, sign in with the same owner account, confirm the light Google map renders, tap
    **Find my phone**, and confirm the marker/accuracy circle and fresh-timestamp result appear;
-   check **Add device with code** and **Sign out** in Settings.
+   check **Add device with code**, **Sign out** in Settings, and removing a device from the device
+   picker (confirmation sheet, list refresh, selected device falls back to the next one).
 
 If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
 `COMPATIBILITY.md`.

@@ -42,7 +42,7 @@ Additional platform cases:
 | Phone has no location provider enabled (GPS+Wi-Fi+network all off) | Lookup ends `failed` with `LOCATION_DISABLED` immediately. |
 | Indoors with no usable signal | Up to ~30 s acquisition, then best fresh fix if any (≤10 min old, else timeout): `LOCATION_TIMEOUT`. Cached fixes are marked `is_cached` and shown with their real age. |
 | Device clock wrong by > 60 s / > 120 s | Command rejected with `CLOCK_SKEW` / signed device requests rejected by the backend with `CLOCK_SKEW`. |
-| App data cleared / reinstalled | New `installation_id` and new Keystore key → registers as a new device and, with the default single-owner auto-claim, links to the owner account automatically; the old device entry stays under the owner until removed manually in the database (no UI delete endpoint exists). With `AUTO_CLAIM_SINGLE_OWNER=false`, re-claim with the new code. |
+| App data cleared / reinstalled | New `installation_id` and new Keystore key → registers as a new device and, with the default single-owner auto-claim, links to the owner account automatically; the old device entry can be removed from the Owner app's device picker (trash icon → **Remove device**, which calls the owner-scoped `DELETE /api/devices/:id` and deletes its stored locations/requests/nonces). With `AUTO_CLAIM_SINGLE_OWNER=false`, re-claim with the new code. |
 | First launch with no network | Registration is queued and retried by a single inexact alarm with exponential backoff (30 s × 2^attempt, cap 6 h, max 8 attempts). Opening the app retries immediately. |
 | FCM token rotates while app is dormant | `onNewToken` → `Registrar.onTokenRefreshed` → signed `PUT /api/devices/token`; on failure, retried through the same alarm path. |
 
@@ -74,7 +74,7 @@ never as a fake or stale location presented as live.
 | Compiles release with `minSdk 26`, `targetSdk 36`, `compileSdk 36` | Pass | `android/gradlew.ps1` → `BUILD SUCCESSFUL` (see `APK-SIZE-REPORT.md`) |
 | R8 + resource shrinking enabled on release | Pass | `android/app/build.gradle.kts`; measured APK 388,579 bytes |
 | Merged manifest components and permissions | Inspected | `apkanalyzer manifest print` output summarised in `APK-SIZE-REPORT.md` §5 |
-| Backend contract (canonical strings, signatures, expiry, replay, ownership, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (18/18) |
+| Backend contract (canonical strings, signatures, expiry, replay, ownership, removal, retention) | Pass (Node-side, simulated device) | `BACKEND-TEST-REPORT.md` (19/19) |
 | Dashboard builds | Pass | `npm run build` → `dashboard/dist` |
 | Physical device / emulator behaviour, battery, OEM skins | **Not measured** | Procedure below |
 

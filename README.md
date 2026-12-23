@@ -11,12 +11,13 @@ back to sleep.
 > update over earlier builds. The backend and web dashboard keep the PocketFinder name.
 >
 > **Owner mobile app:** `android/owner` is a separate Android app, **PocketFinder Owner**
-> (`dev.pocketfinder.owner`, label `PocketFinder`). It is a dark, map-first owner dashboard for
-> Android that signs in to the same owner API (sign in / create account, device list, find phone,
-> location result, manual add device with claim code, settings and sign out). Its map is a
-> platform WebView running the Google Maps JavaScript API with the same key as the web dashboard
-> and a bundled dark style, so it needs Android System WebView and internet access (not Google
-> Play services). It does not replace or modify the Compass agent.
+> (`dev.pocketfinder.owner`, label `PocketFinder`). It is a map-first owner dashboard for
+> Android with a light map and dark overlay UI that signs in to the same owner API (sign in /
+> create account, device list, find phone, location result, manual add device with claim code,
+> remove device, settings and sign out). Its map is a platform WebView running the Google Maps
+> JavaScript API with the same key as the web dashboard and a bundled light style, so it needs
+> Android System WebView and internet access (not Google Play services). It does not replace or
+> modify the Compass agent.
 
 ```
 React dashboard ──HTTPS/JWT──► Node/Express + PostgreSQL ◄──HTTPS/ECDSA── Android agent
@@ -35,7 +36,7 @@ backend/                 Node.js ESM backend
   src/                     Express app, config, crypto, routes, middleware, FCM wrapper
   migrations/001_init.sql  PostgreSQL schema
   scripts/                 keygen.js, migrate.js, create-user.js
-  test/api.test.js         18 integration tests (real Express + real embedded PostgreSQL)
+  test/api.test.js         19 integration tests (real Express + real embedded PostgreSQL)
   bench/micro.js           loopback micro-benchmark
   .env.example             all configuration variables
 dashboard/               React + Vite dashboard (Google Maps JS API, optional)
@@ -54,7 +55,7 @@ docs/                    architecture, platform analysis, security, setup, build
 | [`docs/FIREBASE-SETUP.md`](docs/FIREBASE-SETUP.md) | Firebase project, `google-services.json`, service account, Cloud Messaging API, Maps key, end-to-end verification and troubleshooting |
 | [`docs/BUILD.md`](docs/BUILD.md) | Build and run the backend, Android app (toolchain, signing, config) and dashboard |
 | [`docs/APK-SIZE-REPORT.md`](docs/APK-SIZE-REPORT.md) | **Measured** release APK size, entry breakdown, DEX contents, manifest notes, honest interpretation |
-| [`docs/BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) | **Measured** test results (18/18) and loopback micro-benchmark, plus what was not tested |
+| [`docs/BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) | **Measured** test results (19/19) and loopback micro-benchmark, plus what was not tested |
 | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | API 26–36 and OEM compatibility matrix (**expected, device testing required**), plus a per-device test procedure |
 | [`docs/BENCHMARKING.md`](docs/BENCHMARKING.md) | What is measured vs not measured; on-device battery, wakeup, latency and memory procedure using `adb` + `scripts/benchmark-device.ps1` |
 
@@ -142,43 +143,47 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   sensors at the game rate (~50 Hz), uses time-based smoothing independent of sensor rate, reuses
   preallocated drawing paths/rects and caches the formatted heading (rebuilt only when the whole
   degree changes), and launches with a dark `AppTheme` window so there is no white flash.
-- Backend: **18/18 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
+- Backend: **19/19 tests pass** against a real PostgreSQL 19 instance (embedded dev dependency) and
   real HTTP; covers auth, enrollment, auto-claim, manual claim, ownership isolation, ECDSA device
   auth, replay rejection, signed high-priority data-only FCM payloads, rate limiting, expiry/grace,
-  idempotent uploads, strict validation, retention, invalid-token handling and key rotation
+  idempotent uploads, strict validation, retention, invalid-token handling, key rotation and
+  owner-scoped device removal with cascading history/access cleanup
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md)).
 - Backend loopback micro-benchmark (single laptop, fake FCM): signed device request mean 3.40 ms,
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
 - Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
-- Owner app release APK builds successfully and measures **69,766 bytes (68.1 KiB)**; download
-  estimate **64,213 bytes**; one `classes.dex`, one HTML asset, no native libraries; release-signed
-  with the same certificate (`418554bd…`) and v2 signature verified. The packaged
-  `dist/PocketFinder-Owner-1.0.3.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
-  versionCode 4, versionName 1.0.3, SHA-256
-  `e0f55312d7afb1b9f33ab0b794f8bf37b3ae7f838a39bc64440bd7be3fab9efb`) embeds
+- Owner app release APK builds successfully and measures **71,994 bytes (70.3 KiB)**; download
+  estimate **66,380 bytes (64.8 KiB)**; one `classes.dex`, one HTML asset, no native libraries;
+  release-signed with the same certificate (`418554bd…`) and v2 signature verified. The packaged
+  `dist/PocketFinder-Owner-1.0.4.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
+  versionCode 5, versionName 1.0.4, SHA-256
+  `c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a`) embeds
   `https://pocket-tracker-yk2f.onrender.com` as its backend URL. Measurement transcript:
   [`docs/evidence/owner-apk-measurement.txt`](docs/evidence/owner-apk-measurement.txt). The owner
   app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines
   — plain `HttpURLConnection` + `JSONObject`) and a platform WebView map page
   (`assets/owner_map.html`) that loads the Google Maps JavaScript API with the supplied web key
-  and the bundled dark JSON map style (`res/raw/map_style.json`); the Google Maps SDK for Android
+  and the bundled light JSON map style (`res/raw/map_style.json`); the Google Maps SDK for Android
   and Play Services dependencies were removed. The web-dashboard behaviours are mirrored in the
   app (auth tabs, device picker, find + poll only while pending with transient retries,
   fresh/cached accuracy-first result display, manual claim code sheet, settings with backend
-  health check and sign out). No FinderHub screenshots were provided, so the UI follows general
-  dark finder-app conventions rather than a pixel copy.
+  health check and sign out), plus device removal: the trash control on a row in the device picker
+  opens a confirmation sheet, calls `DELETE /api/devices/:id` (owner JWT, ownership-scoped,
+  cascading to requests, locations and nonces), stops polling and clears the marker if the removed
+  device was selected, and refreshes the list. No FinderHub screenshots were provided, so the UI
+  follows general finder-app conventions (with dark overlay chrome) rather than a pixel copy.
 
 **NOT verified here — requires your hardware/accounts:**
 
 - No physical Android device or emulator was available: **no on-device testing** of Keystore key
   generation, runtime interop with the backend, FCM delivery while asleep, location acquisition
   time, battery drain, memory, OEM battery behaviour, or the PocketFinder Owner app's screens,
-  Android WebView map rendering, auth/session flow, claim-code flow and find/poll flow. A desktop
-  headless-Chrome smoke test of the packaged `owner_map.html` with the supplied key and dark style
-  did render tiles, the pin and the accuracy circle; that is not a substitute for on-device
-  WebView verification. Compatibility and device-benchmark documents state expectations and
-  provide reproducible procedures
+  Android WebView map rendering, auth/session flow, claim-code flow, find/poll flow and
+  remove-device flow. A desktop headless-Chrome smoke test of the packaged `owner_map.html` with
+  the supplied key and light style did render tiles, the pin and the accuracy circle; that is not
+  a substitute for on-device WebView verification. Compatibility and device-benchmark documents
+  state expectations and provide reproducible procedures
   ([`COMPATIBILITY.md`](docs/COMPATIBILITY.md), [`BENCHMARKING.md`](docs/BENCHMARKING.md)).
 - Real Firebase Cloud Messaging has not been exercised end-to-end on a device (no phone or
   emulator was available). The packaged APK embeds the real Firebase config and backend URL, but
@@ -212,8 +217,12 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   Coordinates, accuracy, age and **Open in Maps** remain available in the panel even if tiles
   cannot load. The owner app is now much smaller than Compass (69.7 KB) because it bundles no
   Play Services/Maps SDK libraries.
-- **No app-level device delete/revoke UI.** A device that is reinstalled with a new installation id
-  leaves its old entry until removed directly in the database.
+- **Device removal is server-side only and permanent.** Removing a device in the Owner app deletes
+  its server row together with its requests, stored locations and nonces; it does not wipe or
+  disable the Compass install on the phone. With the default single-owner auto-claim, a phone whose
+  Compass app opens again can re-register as a fresh device and link automatically. Removal in the
+  Owner app has not been exercised on a device; the backend endpoint is covered by integration
+  tests.
 - The merged manifest contains Firebase/Play-Services library components (including a datatransport
   `JobInfoSchedulerService`); PocketFinder's own code never schedules jobs and there is no
   `RECEIVE_BOOT_COMPLETED` permission.
@@ -224,7 +233,7 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
 ## Tests and measurements
 
 ```powershell
-pwsh -File scripts/run-backend-tests.ps1          # 18/18, real embedded PostgreSQL (or: cd backend; npm test)
+pwsh -File scripts/run-backend-tests.ps1          # 19/19, real embedded PostgreSQL (or: cd backend; npm test)
 cd backend; npm run bench                         # loopback micro-benchmark
 pwsh -File scripts/measure-apk.ps1                # APK size breakdown (needs a built APK)
 pwsh -File scripts/benchmark-device.ps1           # on-device battery / service-lifetime procedure (needs a phone)

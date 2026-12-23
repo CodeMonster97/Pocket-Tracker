@@ -20,7 +20,7 @@ contract between them; the Android platform constraints behind the agent are in
 
 | Actor | Holds | Can do |
 | --- | --- | --- |
-| Owner (browser or owner app) | account password → short-lived JWT | list own devices, claim a device, request a lookup, read latest location |
+| Owner (browser or owner app) | account password → short-lived JWT | list own devices, claim a device, remove an owned device, request a lookup, read latest location |
 | Backend | DB, FCM service account, **command-signing private key** | sign commands, deliver pushes, verify device signatures, enforce ownership/expiry/rate limits |
 | Android agent | **non-exportable EC P-256 private key in Android Keystore** | verify signed commands, produce signed responses; cannot request lookups |
 | Firebase | routing only | deliver opaque payloads |
@@ -129,11 +129,21 @@ routes. Errors are `{ error: { code, message } }` with stable machine codes.
 | GET | `/api/devices/me` | device signature | device's own view (`device_id`, `claimed`, `registration_status`) |
 | POST | `/api/devices/claim` | JWT | bind device to owner with the 8-char code |
 | GET | `/api/devices` | JWT | list owned devices |
+| DELETE | `/api/devices/:deviceId` | JWT + ownership | remove an owned device and its history |
 | POST | `/api/devices/:deviceId/find` | JWT + ownership | create request, sign + push command |
 | POST | `/api/devices/location-response` | device signature | store location or error, complete request |
 | GET | `/api/devices/:deviceId/location` | JWT + ownership | latest location + request status |
 | GET | `/api/devices/:deviceId/status` | JWT + ownership | device/request status, no coordinates |
 | GET | `/healthz` | none | liveness |
+
+**Device removal.** `DELETE /api/devices/:deviceId` requires the owner JWT and deletes only a row
+matching `id = $1 AND user_id = $2 AND revoked_at IS NULL`, returning `{ok: true, device_id}`. A
+missing, revoked, or another owner's device returns 404 `DEVICE_NOT_FOUND` (no existence leak),
+and repeating the delete also returns 404. The delete is a hard delete; foreign keys cascade to
+`location_requests`, `device_locations` and `device_nonces`, so stored history is erased and
+signed requests from that device fail authentication. The phone is not contacted or wiped; if it
+opens Compass again it re-enrolls as a fresh device (and with default single-owner auto-claim is
+linked to the owner again under a new device id).
 
 **Find flow.** Validate ownership → per-device rate limit (default 6/min) → reject if a
 pending request already exists (`REQUEST_IN_PROGRESS`) → insert `location_requests`
@@ -231,7 +241,7 @@ location code, and no owner credentials are placed in the agent APK.
 ```
 owner/src/main/java/dev/pocketfinder/owner/
   OwnerActivity.kt   single-activity UI: auth screen + map-first dashboard, bottom panel,
-                     device/add/settings sheets, lifecycle hooks, back handling
+                     device/add/settings/remove-device sheets, lifecycle hooks, back handling
   Net.kt             ApiClient on one background thread (HttpURLConnection + JSONObject, HTTPS
                      only), models for devices / requests / locations
   Theme.kt           dark palette, rounded/ripple helpers, GlowBackgroundView, PulseView,
@@ -241,7 +251,8 @@ owner/src/main/java/dev/pocketfinder/owner/
 
 - **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) and a
   platform `WebView` that loads the bundled `assets/owner_map.html` page using the **Google Maps
-  JavaScript API** with the supplied key and dark JSON style (`res/raw/map_style.json`). Marker
+  JavaScript API** with the supplied key and light JSON style (`res/raw/map_style.json`); the
+  app's own overlay chrome stays dark. Marker
   and accuracy circle are Google Maps JS overlays driven from `OwnerActivity` with
   `evaluateJavascript`; the key is embedded in `BuildConfig.MAPS_API_KEY`, not a manifest
   meta-data entry. The WebView loads only the bundled map page, disables file/content access and
@@ -254,6 +265,11 @@ owner/src/main/java/dev/pocketfinder/owner/
   request is `completed` and a location exists, and are hidden while a lookup is pending/failed.
   Freshness is recomputed from `captured_at` and `is_cached`; cached positions or positions from an
   older request are explicitly labelled. No location is fabricated or carried over as live.
+- **Removal:** the device picker has a trash control per row; it opens a confirmation sheet
+  (`Sheet.REMOVE`) and on confirm calls `DELETE /api/devices/:deviceId` through `ApiClient`.
+  Success closes the sheet, removes the row locally, stops polling and clears the marker/selection
+  if that device was selected (falling back to the next device or the empty state), refreshes
+  the list from the server, and shows the backend error inline on failure; 401 returns to sign-in.
 - **Polling:** only while a find request is `pending`, every 1 s with up to 10 transient
   network/5xx retries, generation-guarded against stale responses; stops on final status, 401
   (session expired), or at `expires_at` + grace + margin (then reloads authoritative state).
@@ -289,10 +305,10 @@ dashboard shows coordinates and map links instead of an embedded map).
 Owner app (`android/owner/build.gradle.kts`): `PF_BACKEND_URL` → `BuildConfig` (default
 `https://pocket-tracker-yk2f.onrender.com`, must be HTTPS), and `PF_GOOGLE_MAPS_API_KEY` →
 `BuildConfig.MAPS_API_KEY` (Maps JavaScript API key for the WebView map page; defaults to the
-project key supplied for this build, override with `-MapsKey`/`PF_GOOGLE_MAPS_API_KEY`). The dark
-basemap is rendered by Google Maps in a platform WebView; the device needs Android System WebView
-and internet, and the Cloud project needs the Maps JavaScript API enabled for that key (not Google
-Play services).
+project key supplied for this build, override with `-MapsKey`/`PF_GOOGLE_MAPS_API_KEY`). The light
+basemap is rendered by Google Maps in a platform WebView while the app's own controls stay dark;
+the device needs Android System WebView and internet, and the Cloud project needs the Maps
+JavaScript API enabled for that key (not Google Play services).
 
 ## 8. Error codes (shared vocabulary)
 
