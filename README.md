@@ -151,12 +151,12 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
 - Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
-- Owner app release APK builds successfully and measures **582,714 bytes (569.1 KiB)**; download
-  estimate **451,525 bytes**; one `classes.dex`, no native libraries; release-signed with the same
+- Owner app release APK builds successfully and measures **582,422 bytes (568.8 KiB)**; download
+  estimate **451,292 bytes**; one `classes.dex`, no native libraries; release-signed with the same
   certificate (`418554bd…`) and v2 signature verified. The packaged
-  `dist/PocketFinder-Owner-1.0.1.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
-  versionCode 2, versionName 1.0.1, SHA-256
-  `a3ea6be00d33744a11d5fcde88e01afbaab900ff88a9538c4a641edeba3dabe1`) embeds
+  `dist/PocketFinder-Owner-1.0.2.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
+  versionCode 3, versionName 1.0.2, SHA-256
+  `a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2`) embeds
   `https://pocket-tracker-yk2f.onrender.com` as its backend URL. Measurement transcript:
   [`docs/evidence/owner-apk-measurement.txt`](docs/evidence/owner-apk-measurement.txt). The owner
   app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines —

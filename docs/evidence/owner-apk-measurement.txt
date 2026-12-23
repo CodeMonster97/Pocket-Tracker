@@ -1,13 +1,13 @@
 # PocketFinder APK measurement
-Generated: 2026-12-23 07:30:24 +05:30 (local time)
-APK: C:\Users\shyam\Desktop\PocketFinder\android\owner\build\outputs\apk\release\owner-release.apk
-Bytes: 582714
-SHA-256: a3ea6be00d33744a11d5fcde88e01afbaab900ff88a9538c4a641edeba3dabe1
+Generated: 2026-12-23 07:57:09 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.2.apk
+Bytes: 582422
+SHA-256: a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2
 
 ## apkanalyzer
-apk summary:     dev.pocketfinder.owner	2	1.0.1
-apk file-size:   582714
-apk download-size:451525
+apk summary:     dev.pocketfinder.owner	3	1.0.2
+apk file-size:   582422
+apk download-size:451292
 dex list:        classes.dex
 dex references:  classes.dex	7779
 
@@ -21,24 +21,24 @@ Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
 
 Category                   Files CompressedBytes UncompressedBytes
 --------                   ----- --------------- -----------------
-DEX                            1       369305.00         935236.00
+DEX                            1       369011.00         934764.00
 resources.arsc                 1       156920.00         156920.00
 res/* (compiled resources)    86        40406.00          60304.00
-AndroidManifest.xml            1         1403.00           4108.00
+AndroidManifest.xml            1         1402.00           4108.00
 other                          5          487.00            931.00
 META-INF/*                     2          101.00            103.00
-TOTAL entries=96 compressed=568622 uncompressed=1157602
+TOTAL entries=96 compressed=568327 uncompressed=1157130
 
 Largest 10 entries:
 
 Name                  Comp    Raw
 ----                  ----    ---
-classes.dex         369305 935236
+classes.dex         369011 934764
 resources.arsc      156920 156920
 res/us.9.png          1638   1638
 res/zw.9.png          1510   1510
 res/_p.png            1441   1441
-AndroidManifest.xml   1403   4108
+AndroidManifest.xml   1402   4108
 res/I3.9.png          1255   1255
 res/w2.9.png          1138   1138
 res/ZL.9.png          1086   1086

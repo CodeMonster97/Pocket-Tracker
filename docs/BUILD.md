@@ -355,7 +355,7 @@ Notes:
 ## 3b. PocketFinder Owner app (`android/owner`)
 
 The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
-label `PocketFinder`, version 1.0.1 (versionCode 2). It is a dark, map-first owner dashboard that
+label `PocketFinder`, version 1.0.2 (versionCode 3). It is a dark, map-first owner dashboard that
 mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/auth/register`,
 `/api/auth/me`, `/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`,
 `/healthz`).
@@ -405,9 +405,9 @@ mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/aut
   adb install -r android\owner\build\outputs\apk\release\owner-release.apk
   ```
   Output: `android\owner\build\outputs\apk\release\owner-release.apk`; packaged copy
-  `dist\PocketFinder-Owner-1.0.1.apk`. R8 minification and resource shrinking are enabled.
-  Measured release APK: **582,714 bytes** (download estimate 451,525 bytes), SHA-256
-  `a3ea6be00d33744a11d5fcde88e01afbaab900ff88a9538c4a641edeba3dabe1`; transcript in
+  `dist\PocketFinder-Owner-1.0.2.apk`. R8 minification and resource shrinking are enabled.
+  Measured release APK: **582,422 bytes** (download estimate 451,292 bytes), SHA-256
+  `a999de4dac3080c9caf65628f29e05d78b79f202f72b38af0cecb82ea6f352e2`; transcript in
   `docs/evidence/owner-apk-measurement.txt`.
 - **Not verified:** the owner app has not been run on a physical device or emulator (none was
   available during this build), so its screens, Google map tiles, keyboard/inset behaviour, auth

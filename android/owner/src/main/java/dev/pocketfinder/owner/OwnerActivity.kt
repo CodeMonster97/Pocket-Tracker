@@ -783,8 +783,12 @@ class OwnerActivity : Activity() {
         )
         panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutRecenter() }
 
-        // Full-screen sheet host, added last so it sits above everything.
-        val host = FrameLayout(this).apply { visibility = View.GONE }
+        // Full-screen sheet host. Elevation must exceed the bottom panel's 14dp,
+        // otherwise Android draws the elevated lookup panel above the sheet.
+        val host = FrameLayout(this).apply {
+            visibility = View.GONE
+            elevation = dpf(40)
+        }
         sheetHost = host
         root.addView(host, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -826,9 +830,8 @@ class OwnerActivity : Activity() {
         renderPanel(dev)
         renderMap(dev)
         renderRecenter()
-        if (sheet == Sheet.DEVICES || sheet == Sheet.SETTINGS) {
-            renderSheet()
-        }
+        // Do not rebuild an open sheet here: polling calls renderMain() every second
+        // while locating, which would reset the device picker mid-tap.
     }
 
     // ---------------------------------------------------------------- device pill
@@ -972,12 +975,6 @@ class OwnerActivity : Activity() {
             }
         }
 
-        content.addView(
-            textView("Map data © OpenStreetMap contributors · © CARTO", 9.5f, Palette.MUTED.alpha(150))
-                .apply { gravity = Gravity.CENTER }
-                .margin(top = 14),
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        )
         panelScroll?.post { layoutRecenter() }
     }
 
@@ -1678,6 +1675,7 @@ class OwnerActivity : Activity() {
             host.visibility = View.GONE
             return
         }
+        host.bringToFront()
         host.visibility = View.VISIBLE
         host.alpha = 1f
 
