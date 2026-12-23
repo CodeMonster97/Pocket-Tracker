@@ -251,8 +251,8 @@ owner/src/main/java/dev/pocketfinder/owner/
 
 - **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) and a
   platform `WebView` that loads the bundled `assets/owner_map.html` page using the **Google Maps
-  JavaScript API** with the supplied key and light JSON style (`res/raw/map_style.json`); the
-  app's own overlay chrome stays dark. Marker
+  JavaScript API** with the supplied key and light JSON style (`res/raw/map_style.json`, keeping
+  nearby POI/shop labels and icons visible); the app's own overlay chrome stays dark. Marker
   and accuracy circle are Google Maps JS overlays driven from `OwnerActivity` with
   `evaluateJavascript`; the key is embedded in `BuildConfig.MAPS_API_KEY`, not a manifest
   meta-data entry. The WebView loads only the bundled map page, disables file/content access and

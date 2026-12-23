@@ -1,13 +1,13 @@
 # PocketFinder APK measurement
-Generated: 2026-12-23 09:06:16 +05:30 (local time)
-APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.4.apk
-Bytes: 71994
-SHA-256: c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a
+Generated: 2026-12-23 09:23:17 +05:30 (local time)
+APK: C:\Users\shyam\Desktop\PocketFinder\dist\PocketFinder-Owner-1.0.5.apk
+Bytes: 71978
+SHA-256: d7215ac91d7ed61566bac7df7b22d47f4b9af5bb727d6bf35766f692002833fd
 
 ## apkanalyzer
-apk summary:     dev.pocketfinder.owner	5	1.0.4
-apk file-size:   71994
-apk download-size:66380
+apk summary:     dev.pocketfinder.owner	6	1.0.5
+apk file-size:   71978
+apk download-size:66346
 dex list:        classes.dex
 dex references:  classes.dex	736
 
@@ -21,20 +21,20 @@ Signer #1 certificate MD5 digest: 2f3804e92cda24e4226876721482cb99
 
 Category                   Files CompressedBytes UncompressedBytes
 --------                   ----- --------------- -----------------
-DEX                            1        51609.00         106620.00
-res/* (compiled resources)    18         6867.00          15058.00
+DEX                            1        51610.00         106620.00
+res/* (compiled resources)    18         6849.00          14940.00
 assets/*                       1         2774.00           8913.00
 resources.arsc                 1         2516.00           2516.00
 AndroidManifest.xml            1         1086.00           3028.00
 other                          1          283.00            625.00
 META-INF/*                     2          101.00            103.00
-TOTAL entries=25 compressed=65236 uncompressed=136863
+TOTAL entries=25 compressed=65219 uncompressed=136745
 
 Largest 10 entries:
 
 Name                   Comp    Raw
 ----                   ----    ---
-classes.dex           51609 106620
+classes.dex           51610 106620
 assets/owner_map.html  2774   8913
 resources.arsc         2516   2516
 AndroidManifest.xml    1086   3028

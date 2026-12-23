@@ -147,30 +147,31 @@ label `PocketFinder`) and is not part of the Compass agent numbers above. Full t
 
 | Metric | Value |
 | --- | --- |
-| Artifact | `dist/PocketFinder-Owner-1.0.4.apk` (copy of `android/owner/build/outputs/apk/release/owner-release.apk`) |
-| Version | `versionCode 5`, `versionName 1.0.4` |
+| Artifact | `dist/PocketFinder-Owner-1.0.5.apk` (copy of `android/owner/build/outputs/apk/release/owner-release.apk`) |
+| Version | `versionCode 6`, `versionName 1.0.5` |
 | SDK | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
 | Dependency | none bundled; map page in a platform WebView using Google Maps JavaScript API (platform Views only, no AndroidX UI/Compose/OkHttp/coroutines/Play Services) |
 | Backend URL | `BuildConfig.OWNER_BACKEND_URL = https://pocket-tracker-yk2f.onrender.com` |
 | Map key | `BuildConfig.MAPS_API_KEY` (supplied project key embedded in DEX; override with `PF_GOOGLE_MAPS_API_KEY`/`-MapsKey`; no manifest meta-data) |
 | Signing | Same release key/certificate as Compass (`CN=PocketFinder`, SHA-256 `418554bd…`, SHA-1 `6637dee8…`); v2 verified |
-| APK file size | **71,994 bytes (70.3 KiB)** |
-| Estimated download size | **66,380 bytes (64.8 KiB)** |
-| DEX | 1 (`classes.dex`), 106,620 B uncompressed / 51,609 B stored, 736 references |
-| ZIP entries / payloads | 25 entries, 65,236 B compressed / 136,863 B uncompressed |
+| APK file size | **71,978 bytes (70.3 KiB)** |
+| Estimated download size | **66,346 bytes (64.8 KiB)** |
+| DEX | 1 (`classes.dex`), 106,620 B uncompressed / 51,610 B stored, 736 references |
+| ZIP entries / payloads | 25 entries, 65,219 B compressed / 136,745 B uncompressed |
 | Native libraries / assets | none native; 1 asset (`assets/owner_map.html`, 2,774 B compressed / 8,913 B uncompressed) |
-| SHA-256 | `c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a` |
+| SHA-256 | `d7215ac91d7ed61566bac7df7b22d47f4b9af5bb727d6bf35766f692002833fd` |
 
-Breakdown: DEX 51,609 B (79.1%), `res/*` 6,867 B (10.5%), assets 2,774 B (4.3%),
+Breakdown: DEX 51,610 B (79.1%), `res/*` 6,849 B (10.5%), assets 2,774 B (4.3%),
 `resources.arsc` 2,516 B (3.9%), `AndroidManifest.xml` 1,086 B (1.7%), `other` 283 B,
-`META-INF/*` 101 B (of 65,236 B compressed payload total). The merged manifest declares only
+`META-INF/*` 101 B (of 65,219 B compressed payload total). The merged manifest declares only
 `INTERNET` and `ACCESS_NETWORK_STATE` permissions and OpenGL ES 2.0 (`glEsVersion 0x00020000`);
 it contains no Google Maps API-key meta-data and no `com.google.android.gms` classes. The v1.0.0
 build was 374,268 B with osmdroid; v1.0.2 was 582,422 B with the Google Maps SDK for Android;
 v1.0.3 switched the map to a platform WebView using the Google Maps JavaScript API and removed
-the Play Services/Maps SDK dependency (512,656 B smaller, about 88%). v1.0.4 adds the
-owner-authenticated device-removal call and confirmation sheet and switches the bundled map
-style to light (71,994 B, +2,228 B over v1.0.3). The app was not run on a device/emulator; a
-desktop headless-Chrome smoke test of the packaged map HTML with the supplied key and light style
-(plus the dark overlay layout) rendered tiles, the pin and accuracy circle, but this section
-measures the built artifact only.
+the Play Services/Maps SDK dependency (512,656 B smaller, about 88%). v1.0.4 added the
+owner-authenticated device-removal call and confirmation sheet and switched the bundled map
+style to light; v1.0.5 removed the style rule that was suppressing POI labels/icons so nearby
+shop and place names appear on the light map (71,978 B, +2,212 B over v1.0.3). The app was not
+run on a device/emulator; a desktop headless-Chrome smoke test of the packaged map HTML with the
+supplied key and the final light style rendered tiles, POI/shop labels and icons, road names,
+the pin and accuracy circle, but this section measures the built artifact only.

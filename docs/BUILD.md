@@ -355,7 +355,7 @@ Notes:
 ## 3b. PocketFinder Owner app (`android/owner`)
 
 The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
-label `PocketFinder`, version 1.0.4 (versionCode 5). It is a map-first owner dashboard with a
+label `PocketFinder`, version 1.0.5 (versionCode 6). It is a map-first owner dashboard with a
 light map and dark overlay chrome that mirrors the web dashboard against the same backend
 (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`, `/api/devices`, `/api/devices/:id/find`,
 `/api/devices/:id/location`, `/api/devices/:id/status`, `DELETE /api/devices/:id`,
@@ -364,7 +364,8 @@ light map and dark overlay chrome that mirrors the web dashboard against the sam
 - **UI:** platform framework Views only (no Compose, no AndroidX UI); the map is a platform
   `WebView` (`android/owner/src/main/assets/owner_map.html`) that loads the **Google Maps
   JavaScript API** with the supplied key and a bundled light JSON style
-  (`src/main/res/raw/map_style.json`). Marker and accuracy circle are Google Maps JS overlays. It
+  (`src/main/res/raw/map_style.json`) that keeps nearby POI/shop labels and icons visible. Marker
+  and accuracy circle are Google Maps JS overlays. It
   needs Android System WebView and internet access, not Google Play services, and no longer
   depends on `play-services-maps` or the Maps SDK for Android. The dark overlay UI has an auth
   screen (Sign in / Create account tabs, optional registration secret), floating device pill,
@@ -417,17 +418,17 @@ light map and dark overlay chrome that mirrors the web dashboard against the sam
   adb install -r android\owner\build\outputs\apk\release\owner-release.apk
   ```
   Output: `android\owner\build\outputs\apk\release\owner-release.apk`; packaged copy
-  `dist\PocketFinder-Owner-1.0.4.apk`. R8 minification and resource shrinking are enabled.
-  Measured release APK: **71,994 bytes** (download estimate 66,380 bytes), SHA-256
-  `c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a`; transcript in
+  `dist\PocketFinder-Owner-1.0.5.apk`. R8 minification and resource shrinking are enabled.
+  Measured release APK: **71,978 bytes** (download estimate 66,346 bytes), SHA-256
+  `d7215ac91d7ed61566bac7df7b22d47f4b9af5bb727d6bf35766f692002833fd`; transcript in
   `docs/evidence/owner-apk-measurement.txt`.
 - **Not verified:** the owner app has not been run on a physical device or emulator (none was
   available during this build), so its screens, Android WebView map, keyboard/inset behaviour,
   auth flow, claim flow, find/poll flow and remove-device flow are compile- and review-verified
   only. The backend removal route is covered by integration tests. A desktop headless-Chrome
-  smoke test of the packaged `owner_map.html` with the supplied key and light style rendered map
-  tiles, the pin and accuracy circle at London; the base Google Maps JS loader also returned
-  HTTP 200. Geocoding still returned `REQUEST_DENIED` (billing not enabled on the project)
+  smoke test of the packaged `owner_map.html` with the supplied key and final light style
+  rendered map tiles, nearby POI/shop labels and icons, road names, the pin and accuracy circle
+  at London; the base Google Maps JS loader also returned HTTP 200. Geocoding still returned `REQUEST_DENIED` (billing not enabled on the project)
   and Static Maps returned HTTP 403 (API not activated), so those unrelated web services remain
   unavailable. None of this is proof of on-device Android WebView rendering. No FinderHub
   screenshots were supplied; the design is inspired by finder-app conventions, not copied from
@@ -453,7 +454,8 @@ light map and dark overlay chrome that mirrors the web dashboard against the sam
    internet, sign in with the same owner account, confirm the light Google map renders, tap
    **Find my phone**, and confirm the marker/accuracy circle and fresh-timestamp result appear;
    check **Add device with code**, **Sign out** in Settings, and removing a device from the device
-   picker (confirmation sheet, list refresh, selected device falls back to the next one).
+   picker (confirmation sheet, list refresh, selected device falls back to the next one). Confirm
+   nearby shop/place labels are visible on the light map.
 
 If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
 `COMPATIBILITY.md`.

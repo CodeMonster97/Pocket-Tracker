@@ -153,18 +153,19 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   owner JWT request mean 1.43 ms, upload mean 6.44 ms, full find+upload cycle mean 11.58 ms
   ([`BACKEND-TEST-REPORT.md`](docs/BACKEND-TEST-REPORT.md) §4).
 - Dashboard production build succeeds (JS 237.00 kB / gzip 74.45 kB).
-- Owner app release APK builds successfully and measures **71,994 bytes (70.3 KiB)**; download
-  estimate **66,380 bytes (64.8 KiB)**; one `classes.dex`, one HTML asset, no native libraries;
+- Owner app release APK builds successfully and measures **71,978 bytes (70.3 KiB)**; download
+  estimate **66,346 bytes (64.8 KiB)**; one `classes.dex`, one HTML asset, no native libraries;
   release-signed with the same certificate (`418554bd…`) and v2 signature verified. The packaged
-  `dist/PocketFinder-Owner-1.0.4.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
-  versionCode 5, versionName 1.0.4, SHA-256
-  `c44b9fac7096aa737e29e5361f917ca045380e6d2334af345b8ca2b40cb2bb0a`) embeds
+  `dist/PocketFinder-Owner-1.0.5.apk` (package `dev.pocketfinder.owner`, label `PocketFinder`,
+  versionCode 6, versionName 1.0.5, SHA-256
+  `d7215ac91d7ed61566bac7df7b22d47f4b9af5bb727d6bf35766f692002833fd`) embeds
   `https://pocket-tracker-yk2f.onrender.com` as its backend URL. Measurement transcript:
   [`docs/evidence/owner-apk-measurement.txt`](docs/evidence/owner-apk-measurement.txt). The owner
   app is implemented with platform Views only (no Compose, no AndroidX UI, no OkHttp/coroutines
   — plain `HttpURLConnection` + `JSONObject`) and a platform WebView map page
   (`assets/owner_map.html`) that loads the Google Maps JavaScript API with the supplied web key
-  and the bundled light JSON map style (`res/raw/map_style.json`); the Google Maps SDK for Android
+  and the bundled light JSON map style (`res/raw/map_style.json`, showing nearby POI/shop labels
+  and icons); the Google Maps SDK for Android
   and Play Services dependencies were removed. The web-dashboard behaviours are mirrored in the
   app (auth tabs, device picker, find + poll only while pending with transient retries,
   fresh/cached accuracy-first result display, manual claim code sheet, settings with backend
@@ -181,8 +182,9 @@ Full details, including release signing and HTTPS reverse proxy: [`docs/BUILD.md
   time, battery drain, memory, OEM battery behaviour, or the PocketFinder Owner app's screens,
   Android WebView map rendering, auth/session flow, claim-code flow, find/poll flow and
   remove-device flow. A desktop headless-Chrome smoke test of the packaged `owner_map.html` with
-  the supplied key and light style did render tiles, the pin and the accuracy circle; that is not
-  a substitute for on-device WebView verification. Compatibility and device-benchmark documents
+  the supplied key and final light style rendered tiles, nearby POI/shop labels and icons, road
+  names, the pin and the accuracy circle; that is not a substitute for on-device WebView
+  verification. Compatibility and device-benchmark documents
   state expectations and provide reproducible procedures
   ([`COMPATIBILITY.md`](docs/COMPATIBILITY.md), [`BENCHMARKING.md`](docs/BENCHMARKING.md)).
 - Real Firebase Cloud Messaging has not been exercised end-to-end on a device (no phone or
