@@ -355,17 +355,33 @@ Notes:
 ## 3b. PocketFinder Owner app (`android/owner`)
 
 The owner app is a separate installable Android app: package `dev.pocketfinder.owner`, launcher
-label `PocketFinder`, version 1.0.0. It is a dark, map-first owner dashboard that mirrors the web
-dashboard against the same backend (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`,
-`/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`, `/healthz`).
+label `PocketFinder`, version 1.0.1 (versionCode 2). It is a dark, map-first owner dashboard that
+mirrors the web dashboard against the same backend (`/api/auth/login`, `/api/auth/register`,
+`/api/auth/me`, `/api/devices/:id/find`, `/api/devices/:id/location`, `/api/devices/claim`,
+`/healthz`).
 
-- **UI:** platform framework Views only (no Compose, no AndroidX UI); map via osmdroid 6.1.20 with
-  CARTO dark tiles (`https://a/b/c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png`, attribution
-  © OpenStreetMap contributors © CARTO). No Google Maps API key is required. It is styled as a dark
-  map-first finder app with an auth screen (Sign in / Create account tabs, optional registration
-  secret), floating device pill, bottom panel (no device / ready / locating with elapsed time /
-  result / failure), recenter button, and bottom sheets for device picker, manual claim code and
-  settings (account, refresh, backend health, add device, sign out).
+- **UI:** platform framework Views only (no Compose, no AndroidX UI); map via the Google Maps SDK
+  for Android (`com.google.android.gms:play-services-maps:20.1.0`, `MapView` + `GoogleMap`) with a
+  bundled dark JSON style (`src/main/res/raw/map_style.json`). It needs Google Play services on
+  the device and a valid Maps SDK for Android API key. It is styled as a dark map-first finder app
+  with an auth screen (Sign in / Create account tabs, optional registration secret), floating
+  device pill, bottom panel (no device / ready / locating with elapsed time / result / failure),
+  recenter button, and bottom sheets for device picker, manual claim code and settings (account,
+  refresh, backend health, add device, sign out).
+- **Google Maps configuration:** the key is passed to the manifest as
+  `com.google.android.geo.API_KEY`. `android/owner/build.gradle.kts` defaults to the supplied key
+  and accepts an override via `-PPF_GOOGLE_MAPS_API_KEY=…`, the `PF_GOOGLE_MAPS_API_KEY`
+  environment variable, or `gradlew.ps1 -MapsKey …`. A client key is not a secret, but restrict it
+  in Google Cloud:
+  1. Enable **billing** on the Google Cloud project and enable **Maps SDK for Android** (the
+     dashboard's *Maps JavaScript API* is a separate API).
+  2. Prefer a **separate key** for Android if the dashboard key is website-restricted: create an
+     Android-restricted key for package `dev.pocketfinder.owner` and release signing SHA-1
+     `66:37:DE:E8:3D:E0:52:8C:DF:1B:FD:FA:90:B5:D0:1D:DA:BF:57:61`, restricted to **Maps SDK for
+     Android**.
+  3. Rebuild/reinstall with that key. The release key must be the same `android/keystore.properties`
+     key whose certificate produces this SHA-1; if the app is signed with a different key, use that
+     key's SHA-1 instead.
 - **Configuration:** `PF_BACKEND_URL` (same Gradle property as Compass; default
   `https://pocket-tracker-yk2f.onrender.com`) is baked into `BuildConfig.OWNER_BACKEND_URL`. HTTPS
   is required and cleartext traffic is disabled. `android/keystore.properties` is reused when
@@ -383,16 +399,25 @@ dashboard against the same backend (`/api/auth/login`, `/api/auth/register`, `/a
 - **Build:**
   ```powershell
   pwsh -File android\gradlew.ps1 -Module owner
+  # with a different Android-restricted key:
+  pwsh -File android\gradlew.ps1 -Module owner -MapsKey "<your-android-maps-key>"
   # or: cd android; .\gradlew.bat :owner:assembleRelease
   adb install -r android\owner\build\outputs\apk\release\owner-release.apk
   ```
-  Output: `android\owner\build\outputs\apk\release\owner-release.apk`. R8 minification and resource
-  shrinking are enabled. Measured release APK: **374,268 bytes** (download estimate 358,945 bytes),
-  SHA-256 `af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb`; transcript in
+  Output: `android\owner\build\outputs\apk\release\owner-release.apk`; packaged copy
+  `dist\PocketFinder-Owner-1.0.1.apk`. R8 minification and resource shrinking are enabled.
+  Measured release APK: **582,714 bytes** (download estimate 451,525 bytes), SHA-256
+  `a3ea6be00d33744a11d5fcde88e01afbaab900ff88a9538c4a641edeba3dabe1`; transcript in
   `docs/evidence/owner-apk-measurement.txt`.
 - **Not verified:** the owner app has not been run on a physical device or emulator (none was
-  available during this build), so its screens, map tiles, keyboard/inset behaviour, auth flow,
-  claim flow and polling flow are compile- and review-verified only. No FinderHub screenshots were
+  available during this build), so its screens, Google map tiles, keyboard/inset behaviour, auth
+  flow, claim flow and polling flow are compile- and review-verified only. On 2026-12-23 the
+  supplied key's Google web endpoints responded inconsistently for this build: the Maps JavaScript
+  loader returned HTTP 200, Geocoding returned `REQUEST_DENIED` (billing not enabled), and Static
+  Maps returned HTTP 403 (API not activated). Until billing is enabled and **Maps SDK for Android**
+  is enabled/authorized for package `dev.pocketfinder.owner` + SHA-1
+  `66:37:DE:E8:3D:E0:52:8C:DF:1B:FD:FA:90:B5:D0:1D:DA:BF:57:61`, the in-app map will not render
+  tiles even though the APK contains the key and map code correctly. No FinderHub screenshots were
   supplied; the design is inspired by finder-app conventions, not copied from FinderHub assets.
 
 ---
@@ -411,9 +436,10 @@ dashboard against the same backend (`/api/auth/login`, `/api/auth/register`, `/a
    `FGS_BLOCKED`, `REQUEST_EXPIRED`).
 6. Press **Find my phone** again — it should work; the phone stays dormant in between.
 
-7. (Optional owner app) Install `owner-release.apk`, sign in with the same owner account, tap
-   **Find my phone**, and confirm the marker/accuracy circle and fresh-timestamp result appear;
-   check **Add device with code** and **Sign out** in Settings.
+7. (Optional owner app) Install `owner-release.apk` on a device with Google Play services, sign in
+   with the same owner account, confirm the dark Google map renders, tap **Find my phone**, and
+   confirm the marker/accuracy circle and fresh-timestamp result appear; check **Add device with
+   code** and **Sign out** in Settings.
 
 If something fails, use the table in `FIREBASE-SETUP.md` §3 and the device notes in
 `COMPATIBILITY.md`.

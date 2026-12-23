@@ -240,7 +240,10 @@ owner/src/main/java/dev/pocketfinder/owner/
 ```
 
 - **Rendering:** framework Views only (no Compose, no AndroidX UI, no OkHttp, no coroutines) plus
-  osmdroid 6.1.20 (`MapView`, `Marker`, `Polygon`) for the map with CARTO dark raster tiles.
+  the Google Maps SDK for Android (`play-services-maps:20.1.0`: `MapView`/`GoogleMap`, `Marker`,
+  `Circle`) with a bundled dark JSON style (`res/raw/map_style.json`). The key is supplied to the
+  manifest as `com.google.android.geo.API_KEY`; the device needs Google Play services. Map padding
+  keeps the Google logo/attribution clear of the top bar and bottom panel.
   `usesCleartextTraffic="false"` and an `https://` URL check in `ApiClient` enforce HTTPS.
 - **State:** `DeviceView` (device + latest request + latest location) mirrors
   `GET /api/devices/:id/location`. Marker and accuracy circle are drawn only when the latest
@@ -254,7 +257,10 @@ owner/src/main/java/dev/pocketfinder/owner/
   shows the sign-in screen. Passwords are never stored.
 - **Configuration:** `PF_BACKEND_URL` → `BuildConfig.OWNER_BACKEND_URL` (default
   `https://pocket-tracker-yk2f.onrender.com`); release signing reuses `android/keystore.properties`
-  when present. It does not use `google-services.json` or `PF_COMMAND_PUBKEY_B64`.
+  when present. `PF_GOOGLE_MAPS_API_KEY` (Gradle property or environment variable) → manifest
+  placeholder `MAPS_API_KEY` → `com.google.android.geo.API_KEY`; it must be authorized for package
+  `dev.pocketfinder.owner` + release SHA-1 and for the Maps SDK for Android. It does not use
+  `google-services.json` or `PF_COMMAND_PUBKEY_B64`.
 
 ## 7. Configuration knobs
 
@@ -274,9 +280,12 @@ Backend (`.env`, see `backend/.env.example`): `PORT`, `TRUST_PROXY`, `DATABASE_U
 Dashboard (`dashboard/.env`): `VITE_GOOGLE_MAPS_API_KEY` (optional; without it the
 dashboard shows coordinates and map links instead of an embedded map).
 
-Owner app (`android/owner/build.gradle.kts` → `BuildConfig`): `PF_BACKEND_URL` (default
-`https://pocket-tracker-yk2f.onrender.com`, must be HTTPS). Map tiles come from CARTO's public
-dark basemap (`*.basemaps.cartocdn.com`), so no map API key is configured.
+Owner app (`android/owner/build.gradle.kts`): `PF_BACKEND_URL` → `BuildConfig` (default
+`https://pocket-tracker-yk2f.onrender.com`, must be HTTPS), and `PF_GOOGLE_MAPS_API_KEY` →
+manifest `com.google.android.geo.API_KEY` (Maps SDK for Android key; defaults to the project key
+supplied for this build, override with `-MapsKey`/`PF_GOOGLE_MAPS_API_KEY`). The dark basemap is
+rendered by Google Maps; the device needs Google Play services and the Cloud project needs
+billing + Maps SDK for Android enabled for that key.
 
 ## 8. Error codes (shared vocabulary)
 

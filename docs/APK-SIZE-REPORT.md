@@ -147,21 +147,24 @@ label `PocketFinder`) and is not part of the Compass agent numbers above. Full t
 
 | Metric | Value |
 | --- | --- |
-| Artifact | `dist/PocketFinder-Owner-1.0.0.apk` (copy of `android/owner/build/outputs/apk/release/owner-release.apk`) |
-| Version | `versionCode 1`, `versionName 1.0.0` |
+| Artifact | `dist/PocketFinder-Owner-1.0.1.apk` (copy of `android/owner/build/outputs/apk/release/owner-release.apk`) |
+| Version | `versionCode 2`, `versionName 1.0.1` |
 | SDK | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
-| Dependency | `osmdroid-android:6.1.20` (platform Views only; no AndroidX UI/Compose/OkHttp/coroutines) |
+| Dependency | `play-services-maps:20.1.0` (Google Maps SDK for Android; platform Views only, no AndroidX UI/Compose/OkHttp/coroutines) |
 | Backend URL | `BuildConfig.OWNER_BACKEND_URL = https://pocket-tracker-yk2f.onrender.com` |
-| Signing | Same release key/certificate as Compass (`CN=PocketFinder`, SHA-256 `418554bd…`); v2 verified |
-| APK file size | **374,268 bytes (365.5 KiB)** |
-| Estimated download size | **358,945 bytes (350.5 KiB)** |
-| DEX | 1 (`classes.dex`), 517,488 B uncompressed / 229,936 B stored, 4,322 references |
-| ZIP entries / payloads | 70 entries, 363,146 B compressed / 660,829 B uncompressed |
+| Map key | `com.google.android.geo.API_KEY` manifest meta-data (supplied project key; override with `PF_GOOGLE_MAPS_API_KEY`/`-MapsKey`) |
+| Signing | Same release key/certificate as Compass (`CN=PocketFinder`, SHA-256 `418554bd…`, SHA-1 `6637dee8…`); v2 verified |
+| APK file size | **582,714 bytes (569.1 KiB)** |
+| Estimated download size | **451,525 bytes (440.9 KiB)** |
+| DEX | 1 (`classes.dex`), 935,236 B uncompressed / 369,305 B stored, 7,779 references |
+| ZIP entries / payloads | 96 entries, 568,622 B compressed / 1,157,602 B uncompressed |
 | Native libraries / assets | none |
-| SHA-256 | `af18c831ab70964ee580728e1850480945961bf4600a25f9535728f55c3435cb` |
+| SHA-256 | `a3ea6be00d33744a11d5fcde88e01afbaab900ff88a9538c4a641edeba3dabe1` |
 
-Breakdown: DEX 229,936 B (61.5%), `res/*` 122,506 B (32.7%, almost entirely osmdroid's bundled
-drawables), `resources.arsc` 9,060 B (2.4%), `AndroidManifest.xml` 1,260 B (0.3%), `other` 283 B,
-`META-INF/*` 101 B. The merged manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`
-permissions plus osmdroid's optional (`required="false"`) feature declarations. The app was not
-run on a device/emulator; this section measures the built artifact only.
+Breakdown: DEX 369,305 B (64.9%), `res/*` 40,406 B (7.1%), `resources.arsc` 156,920 B (27.6%),
+`AndroidManifest.xml` 1,403 B (0.2%), `other` 487 B, `META-INF/*` 101 B (of 568,622 B compressed
+payload total). The merged manifest declares only `INTERNET` and `ACCESS_NETWORK_STATE`
+permissions, OpenGL ES 2.0 (`glEsVersion 0x00020000`), and the Google Maps API-key meta-data.
+The v1.0.0 build was 374,268 B with osmdroid; switching to Google Maps added ~208 KB of SDK
+code/resources. The app was not run on a device/emulator and the map key's Cloud authorization
+was not exercisable here; this section measures the built artifact only.

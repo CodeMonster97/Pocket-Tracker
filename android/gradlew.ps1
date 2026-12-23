@@ -4,9 +4,12 @@
 #   owner -> PocketFinder Owner app   (android/owner/build/outputs/apk/release/owner-release.apk)
 param(
     [ValidateSet('app', 'owner')]
-    [string]$Module = 'app'
+    [string]$Module = 'app',
+    # Optional Google Maps SDK for Android key for the owner module.
+    [string]$MapsKey = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($MapsKey) { $env:PF_GOOGLE_MAPS_API_KEY = $MapsKey }
 $root = Split-Path -Parent $PSScriptRoot
 $tc = Join-Path $env:LOCALAPPDATA 'Temp\opencode\toolchain'
 if (Test-Path (Join-Path $tc 'jdk\bin\java.exe')) { $env:JAVA_HOME = Join-Path $tc 'jdk' }
@@ -18,7 +21,9 @@ Push-Location (Join-Path $root 'android')
 try {
     & $gradle wrapper --gradle-version 8.13 --distribution-type bin
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    & $gradle ":$Module`:assembleRelease" --stacktrace
+    $gradleArgs = @(":$Module`:assembleRelease", '--stacktrace')
+    if ($MapsKey) { $gradleArgs += "-PPF_GOOGLE_MAPS_API_KEY=$MapsKey" }
+    & $gradle @gradleArgs
     exit $LASTEXITCODE
 } finally {
     Pop-Location
